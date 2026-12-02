@@ -122,13 +122,14 @@ class FrontmatterParserTests(unittest.TestCase):
                 self.assertTrue(fm["description"].strip(), f"{path.name} missing description")
                 self.assertTrue(body.strip())
 
-        # Specifically verify pages/about.md keeps its body past the horizontal rule `---`.
+        # Specifically verify pages/about.md frontmatter parses and its body is not truncated.
         about_fm, about_body = build.parse_frontmatter(
             (REPO_ROOT / "pages" / "about.md").read_text(encoding="utf-8"),
             "pages/about.md",
         )
         self.assertEqual(about_fm["title"], "About")
-        self.assertIn("## Curriculum Vitae", about_body)
+        self.assertIn('<img src="/pp.jpg"', about_body)
+        self.assertIn("https://sudoku.storopoli.com", about_body)
 
     def test_crlf_bom_and_extra_thematic_breaks(self) -> None:
         doc = (
