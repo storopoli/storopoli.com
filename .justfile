@@ -27,9 +27,15 @@ clean:
 new slug:
   ./scripts/new-post.sh {{slug}}
 
-# Spell check
+# Spell check and lint Python scripts
 lint:
   typos
+  @if command -v uvx >/dev/null 2>&1; then \
+    uvx ruff==0.17.6 check scripts tests && \
+    uvx mypy==2.4.1 --warn-unused-ignores --ignore-missing-imports scripts tests; \
+  else \
+    echo "(uvx not installed, skipping Python lint/typecheck)"; \
+  fi
 
 # Build and run sanity checks over the output
 check: build
