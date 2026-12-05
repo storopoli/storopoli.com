@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -11,8 +10,9 @@ import sys
 import tempfile
 import tomllib
 import unittest
-from unittest import mock
 import xml.etree.ElementTree as ET
+from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

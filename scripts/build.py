@@ -32,23 +32,23 @@ pipeline, postprocess.py, and gen-feed.py:
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
 import datetime
 import hashlib
 import html
-from html.parser import HTMLParser
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
-import xml.etree.ElementTree as ET
 
 SITE_URL = "https://storopoli.com"
 SITE_TITLE = "Jose Storopoli, PhD"
@@ -179,8 +179,7 @@ def split_frontmatter(text: str, source: str = "<string>") -> tuple[str, str]:
     Handles UTF-8 BOM, CRLF/CR line endings, and extra `---` thematic breaks
     later in the document body.
     """
-    if text.startswith("\ufeff"):
-        text = text[1:]
+    text = text.removeprefix("\ufeff")
     norm = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = norm.split("\n")
     if not lines or lines[0].rstrip(" \t") != "---":
@@ -326,9 +325,8 @@ def _split_flow_list(inner: str, source: str, lineno: int) -> list[str]:
     if in_single or in_double:
         raise ValueError(f"{source}:{lineno}: unterminated quote inside inline list")
     tail = "".join(buf).strip()
-    if tail or items:
-        if tail:
-            items.append(tail)
+    if tail:
+        items.append(tail)
     return items
 
 
@@ -647,7 +645,7 @@ class _PagePostprocessor(HTMLParser):
             self.out.append(chunk)
 
     def _render_head_tags(self) -> str:
-        esc = lambda s: html.escape(s, quote=True)  # noqa: E731
+        esc = _xml_attr
         lines = [
             '    <link rel="icon" type="image/svg+xml" href="/favicon.svg">',
             '    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fffcf0">',
@@ -751,7 +749,7 @@ class _PagePostprocessor(HTMLParser):
             and tag_l in ("h2", "h3", "h4")
         ):
             heading_id = attr_dict.get("id")
-            self.heading_anchor_stack.append(heading_id if heading_id else None)
+            self.heading_anchor_stack.append(heading_id or None)
 
         if tag_l == "pre" and (self.in_main or self.capturing_endnotes_depth > 0):
             self.pending_pre_chunks = [self.get_starttag_text() or format_start_tag(tag, attrs)]
@@ -833,18 +831,16 @@ class _PagePostprocessor(HTMLParser):
 
         self._emit(f"</{tag}>")
 
-        if tag_l == "pre" and self.pre_code_block_stack:
-            if self.pre_code_block_stack.pop():
-                self._emit("</div>")
+        if tag_l == "pre" and self.pre_code_block_stack and self.pre_code_block_stack.pop():
+            self._emit("</div>")
 
         if tag_l == "table" and (self.in_main or self.capturing_endnotes_depth > 0) and self.table_depth > 0:
             self.table_depth -= 1
             if self.table_depth == 0:
                 self._emit("</div>")
 
-        if tag_l == "math" and self.math_block_stack:
-            if self.math_block_stack.pop():
-                self._emit("</div>")
+        if tag_l == "math" and self.math_block_stack and self.math_block_stack.pop():
+            self._emit("</div>")
 
         if tag_l == "section" and self.capturing_endnotes_depth > 0:
             self.capturing_endnotes_depth -= 1
@@ -958,9 +954,7 @@ class _FeedContentExtractor(HTMLParser):
             return True
         if tag_l == "nav" and "post-nav" in classes:
             return True
-        if tag_l == "a" and "heading-anchor" in classes:
-            return True
-        return False
+        return tag_l == "a" and "heading-anchor" in classes
 
     def _transform_attrs(
         self, tag_l: str, attrs: list[tuple[str, str | None]]
@@ -971,11 +965,15 @@ class _FeedContentExtractor(HTMLParser):
 
         for name, value in attrs:
             low = name.lower()
-            if low in ("href", "src") and value is not None:
-                if value.startswith("/") and not value.startswith("//"):
-                    new_attrs.append((name, f"{self.site_url}{value}"))
-                    changed = True
-                    continue
+            if (
+                low in ("href", "src")
+                and value is not None
+                and value.startswith("/")
+                and not value.startswith("//")
+            ):
+                new_attrs.append((name, f"{self.site_url}{value}"))
+                changed = True
+                continue
             if tag_l == "span" and low == "class" and value is not None:
                 tokens = value.split()
                 kept: list[str] = []
@@ -1084,9 +1082,8 @@ class _FeedContentExtractor(HTMLParser):
         if tag_l == "picture" and self.picture_depth > 0:
             self.picture_depth -= 1
             return
-        if tag_l == "div" and self.div_unwrap_stack:
-            if self.div_unwrap_stack.pop():
-                return
+        if tag_l == "div" and self.div_unwrap_stack and self.div_unwrap_stack.pop():
+            return
         self.out.append(f"</{tag}>")
 
     def handle_data(self, data: str) -> None:
@@ -1185,8 +1182,10 @@ def generate_atom_feed(
         f'  <link href="{_xml_attr(base + "/")}" rel="alternate"/>',
         f"  <id>{_xml_text(base + '/atom.xml')}</id>",
         f"  <updated>{feed_updated}</updated>",
-        f"  <author><name>{_xml_text(AUTHOR_NAME)}</name>"
-        f"<email>{_xml_text(AUTHOR_EMAIL)}</email></author>",
+        (
+            f"  <author><name>{_xml_text(AUTHOR_NAME)}</name>"
+            f"<email>{_xml_text(AUTHOR_EMAIL)}</email></author>"
+        ),
     ]
 
     for post in posts:
@@ -1324,9 +1323,12 @@ def convert_body(
     dst_hash = cache_bodies / f"{stem}.sha256"
 
     cache_key = _sha256_bytes(shared_key, b"\0", md_path.read_bytes())
-    if dst_typ.is_file() and dst_hash.is_file():
-        if dst_hash.read_text(encoding="utf-8").strip() == cache_key:
-            return True
+    if (
+        dst_typ.is_file()
+        and dst_hash.is_file()
+        and dst_hash.read_text(encoding="utf-8").strip() == cache_key
+    ):
+        return True
 
     proc = subprocess.run(
         [

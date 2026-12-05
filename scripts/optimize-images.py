@@ -26,19 +26,30 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import sys
 import threading
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
 
 from PIL import Image, ImageCms, ImageOps
+
+
+@dataclass(frozen=True)
+class RasterResult:
+    href: str
+    entry: dict[str, int | str]
+    orig_size: int
+    fb_size: int
+    webp_size: int | None
+    cached: bool
 
 CACHE_SCHEMA_VERSION = 1
 MAX_WIDTH = 1600
@@ -123,7 +134,7 @@ def convert_icc_to_srgb(im: Image.Image, icc: bytes | None) -> tuple[Image.Image
             im, src_profile, srgb_profile, outputMode=im.mode
         )
         return (converted if converted is not None else im), True
-    except Exception:
+    except (ImageCms.PyCMSError, OSError, ValueError):
         return im, False
 
 
@@ -264,7 +275,7 @@ def process_raster(
     site_dir: Path,
     cache_dir: Path,
     source_rels: set[str],
-) -> dict[str, object]:
+) -> RasterResult:
     rel_posix = rel.as_posix()
     ext = rel.suffix.lower()
     src_path = static_dir / rel
@@ -347,18 +358,19 @@ def process_raster(
         elif can_emit_webp:
             webp_dst_path.unlink(missing_ok=True)
 
-    entry: dict[str, object] = {"width": width, "height": height}
+    assert width is not None and height is not None
+    entry: dict[str, int | str] = {"width": width, "height": height}
     if has_webp:
         entry["webp"] = "/" + webp_rel_posix
 
-    return {
-        "href": "/" + rel_posix,
-        "entry": entry,
-        "orig_size": orig_size,
-        "fb_size": fb_size,
-        "webp_size": webp_size,
-        "cached": cached,
-    }
+    return RasterResult(
+        href="/" + rel_posix,
+        entry=entry,
+        orig_size=orig_size,
+        fb_size=fb_size,
+        webp_size=webp_size,
+        cached=cached,
+    )
 
 
 def collect_image_paths(static_dir: Path) -> list[Path]:
@@ -408,14 +420,14 @@ def main(argv: list[str] | None = None) -> int:
     raster_rels = [p for p in all_rels if p.suffix.lower() in RASTER_EXTS]
     svg_rels = [p for p in all_rels if p.suffix.lower() == ".svg"]
 
-    manifest: dict[str, dict[str, object]] = {}
+    manifest: dict[str, dict[str, int | str]] = {}
 
     for rel in svg_rels:
         dims = parse_svg_dimensions(static_dir / rel)
         if dims is not None:
             manifest["/" + rel.as_posix()] = {"width": dims[0], "height": dims[1]}
 
-    results: list[dict[str, object]] = []
+    results: list[RasterResult] = []
     if jobs == 1 or len(raster_rels) <= 1:
         for rel in raster_rels:
             results.append(
@@ -439,19 +451,15 @@ def main(argv: list[str] | None = None) -> int:
     cached_count = 0
 
     for res in results:
-        href = str(res["href"])
-        manifest[href] = res["entry"]  # type: ignore[assignment]
-        orig_sz = int(res["orig_size"])  # type: ignore[arg-type]
-        fb_sz = int(res["fb_size"])  # type: ignore[arg-type]
-        webp_sz = res["webp_size"]
-        total_orig += orig_sz
-        total_fb += fb_sz
-        if isinstance(webp_sz, int):
-            total_best += webp_sz
+        manifest[res.href] = res.entry
+        total_orig += res.orig_size
+        total_fb += res.fb_size
+        if res.webp_size is not None:
+            total_best += res.webp_size
             webp_count += 1
         else:
-            total_best += fb_sz
-        if res["cached"]:
+            total_best += res.fb_size
+        if res.cached:
             cached_count += 1
 
     atomic_write_text(

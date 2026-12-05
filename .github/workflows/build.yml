@@ -45,6 +45,11 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
 
+      - name: Lint and type-check Python scripts
+        run: |
+          uvx ruff==0.17.6 check scripts tests
+          uvx mypy==2.4.1 --warn-unused-ignores --ignore-missing-imports scripts tests
+
       - name: Run build orchestrator unit tests
         run: python3 -m unittest discover -s tests -v
 
