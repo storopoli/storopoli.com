@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 from pathlib import Path
 import re
@@ -55,81 +56,632 @@ class SlugifyTests(unittest.TestCase):
         )
 
 
+_SINGLE_BQ_PREFIX_RE = re.compile(r"^[ ]{0,3}>[ ]?")
+_FENCE_OPEN_RE = re.compile(r"^(?:(`{3,})[^`]*|(~{3,}).*)$")
+_FOOTNOTE_DEF_START_RE = re.compile(r"^\[\^[^\]]+\]:")
+_LIST_MARKER_RE = re.compile(r"^([-*+]|\d+[.)])([ \t]+)")
+# Scan inline non-prose constructs in a single left-to-right pass so delimiters
+# inside one construct (e.g. an unmatched backtick in an HTML comment, or `<!--`
+# inside inline code) cannot pair across boundaries and consume visible prose.
+_INLINE_NON_PROSE_RE = re.compile(
+    r"<!--.*?-->"
+    r"|(?<!`)(`+)(?!`)(?:(?!\n\n)(?!\1).)+?(?<!`)\1(?!`)"
+    r"|(?<!\\)\$\$.*?(?<!\\)\$\$"
+    r"|(?<!\\)\$(?!\s)(?:(?!\n\n)[^$\\]|\\.)+(?<!\s)\$(?!\d)"
+    r"|<[^\s<>@]+@[^\s<>@]+>"
+    r"|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*?)?/?>",
+    re.DOTALL,
+)
+_MD_LINK_RE = re.compile(
+    r"!?\[([^\]]*)\]\((?:<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))+)"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'))?\)"
+)
+_REF_LINK_DEF_RE = re.compile(r"(?m)^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*\S+.*$")
+_FOOTNOTE_MARKER_RE = re.compile(r"\[\^[^\]]+\]:?")
+_URL_RE = re.compile(r"(?<!@\{)(?:https?://|mailto:)[^\s<>)\]]+")
+
+# Pandoc citation keys (markdown-raw_attribute -> typst):
+# - Braced keys: @{key}, [@{key}], [-@{key}]
+# - Unbraced keys: start with [A-Za-z0-9_], may contain internal :.#$%&-+?<>~/,
+#   and cannot end with punctuation (so trailing ".", ",", ":", etc. stay prose).
+_CITE_KEY_PART = (
+    r"(?:\{([^{}\s,]+)\}|([A-Za-z0-9_](?:[A-Za-z0-9_:.#$%&\-+?<>~/]*[A-Za-z0-9_])?))"
+)
+_CITE_BRACKET_RE = re.compile(r"\[((?:(?!\n\n)[^\[\]])*)\]")
+_CITE_BRACKET_KEY_RE = re.compile(rf"(?<![\\@A-Za-z0-9_./:-])-?@{_CITE_KEY_PART}")
+_CITE_NARRATIVE_KEY_RE = re.compile(rf"(?<![\\@A-Za-z0-9_./:-])@{_CITE_KEY_PART}")
+_BIB_ENTRY_RE = re.compile(
+    r"^[ \t]*@(?!comment\b|preamble\b|string\b)[A-Za-z][A-Za-z0-9_-]*[ \t]*[{(]\s*([^,\s{}()]+)\s*,",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def _advance_col(col: int, text: str) -> int:
+    """Advance a column offset across leading spaces/tabs (4-space tab stops)."""
+    for ch in text:
+        if ch == " ":
+            col += 1
+        elif ch == "\t":
+            col += 4 - (col % 4)
+        else:
+            break
+    return col
+
+
+def _strip_leading_cols(line: str, max_cols: int) -> tuple[str, int]:
+    """Remove up to `max_cols` columns of leading spaces/tabs, returning `(rest, cols)`."""
+    col = 0
+    idx = 0
+    while idx < len(line) and col < max_cols:
+        ch = line[idx]
+        if ch == " ":
+            col += 1
+            idx += 1
+        elif ch == "\t":
+            step = 4 - (col % 4)
+            if col + step > max_cols:
+                remaining = col + step - max_cols
+                return (" " * remaining) + line[idx + 1 :], max_cols
+            col += step
+            idx += 1
+        else:
+            break
+    return line[idx:], col
+
+
+def _peel_bq_prefixes(line: str, max_depth: int | None = None) -> tuple[str, int]:
+    """Strip leading CommonMark blockquote markers (`^[ ]{0,3}>[ ]?`), returning `(rest, depth)`."""
+    depth = 0
+    while max_depth is None or depth < max_depth:
+        m = _SINGLE_BQ_PREFIX_RE.match(line)
+        if m is None:
+            break
+        line = line[m.end() :]
+        depth += 1
+    return line, depth
+
+
+def _peel_containers(
+    raw_line: str, containers: tuple[tuple[str, int], ...]
+) -> tuple[str, bool]:
+    """Peel a saved sequence of `('bq', depth)` / `('indent', cols)` container prefixes."""
+    rest = raw_line
+    for kind, amount in containers:
+        if kind == "bq":
+            rest, got = _peel_bq_prefixes(rest, max_depth=amount)
+            if got < amount:
+                return rest, False
+        else:
+            if not rest.strip():
+                return "", True
+            rest, got = _strip_leading_cols(rest, amount)
+            if got < amount:
+                return rest, False
+    return rest, True
+
+
+def _strip_code_blocks(markdown_body: str) -> str:
+    """Remove fenced/indented code blocks and multi-line HTML comment blocks."""
+    out: list[str] = []
+    fence: tuple[str, int, tuple[tuple[str, int], ...]] | None = None
+    html_comment_containers: tuple[tuple[str, int], ...] | None = None
+    in_indented_code = False
+    prev_blank = True
+    container_indent: int | None = None
+
+    for raw_line in markdown_body.splitlines():
+        if fence is not None:
+            fchar, flen, fence_containers = fence
+            candidate, matched = _peel_containers(raw_line, fence_containers)
+            if matched:
+                closing_indent = _advance_col(0, candidate)
+                stripped_line = candidate.strip()
+                if (
+                    closing_indent <= 3
+                    and len(stripped_line) >= flen
+                    and set(stripped_line) == {fchar}
+                ):
+                    fence = None
+                    prev_blank = False
+                out.append("")
+                continue
+            # Enclosing blockquote or list container ended, implicitly closing the fence.
+            fence = None
+            in_indented_code = False
+
+        if html_comment_containers is not None:
+            candidate, matched = _peel_containers(raw_line, html_comment_containers)
+            if matched:
+                end_idx = candidate.find("-->")
+                if end_idx == -1:
+                    out.append("")
+                    continue
+                html_comment_containers = None
+                remainder = candidate[end_idx + 3 :]
+                if not remainder.strip():
+                    prev_blank = False
+                    out.append("")
+                    continue
+                raw_line = remainder
+            else:
+                html_comment_containers = None
+                in_indented_code = False
+
+        containers: list[tuple[str, int]] = []
+        line, top_bq = _peel_bq_prefixes(raw_line)
+        if top_bq:
+            containers.append(("bq", top_bq))
+
+        if not line.strip():
+            in_indented_code = False
+            prev_blank = True
+            out.append("")
+            continue
+
+        indent = _advance_col(0, line)
+        content = line.lstrip(" \t")
+
+        code_threshold = 4 if container_indent is None else container_indent + 4
+        if (in_indented_code or prev_blank) and indent >= code_threshold:
+            in_indented_code = True
+            prev_blank = False
+            out.append("")
+            continue
+
+        was_indented_code = in_indented_code
+        in_indented_code = False
+
+        # Handle a blockquote nested inside an active list/footnote continuation
+        # (e.g. `    > ```julia` or `    >     @code` after `1.  > ...`).
+        if container_indent is not None and indent >= container_indent:
+            after_cont, got_cols = _strip_leading_cols(line, container_indent)
+            if got_cols == container_indent:
+                after_bq, nested_bq = _peel_bq_prefixes(after_cont)
+                if nested_bq:
+                    containers.append(("indent", container_indent))
+                    containers.append(("bq", nested_bq))
+                    if not after_bq.strip():
+                        prev_blank = True
+                        out.append("")
+                        continue
+                    bq_indent = _advance_col(0, after_bq)
+                    if (was_indented_code or prev_blank) and bq_indent >= 4:
+                        in_indented_code = True
+                        prev_blank = False
+                        out.append("")
+                        continue
+                    line = after_bq
+                    indent = bq_indent
+                    content = after_bq.lstrip(" \t")
+
+        # Peel container prefixes (footnote definitions and list markers) before
+        # checking for HTML comments or fenced code blocks starting on the same line.
+        inner = content
+        if indent == 0 and (fn_match := _FOOTNOTE_DEF_START_RE.match(inner)) is not None:
+            container_indent = 4
+            containers.append(("indent", 4))
+            inner = inner[fn_match.end() :].lstrip(" \t")
+            inner, nested_bq = _peel_bq_prefixes(inner)
+            if nested_bq:
+                containers.append(("bq", nested_bq))
+        elif _LIST_MARKER_RE.match(inner) is not None:
+            col = indent
+            segment_start = 0
+            started_indented_code = False
+            while (list_match := _LIST_MARKER_RE.match(inner)) is not None:
+                marker_end = col + len(list_match.group(1))
+                after_ws = _advance_col(marker_end, list_match.group(2))
+                ws_width = after_ws - marker_end
+                inner = inner[list_match.end() :]
+                if ws_width >= 5:
+                    # CommonMark §5.2: >= 5 spaces after a list marker starts an
+                    # indented code block on the list item's first line.
+                    container_indent = marker_end + 1
+                    started_indented_code = True
+                    break
+                container_indent = after_ws
+                containers.append(("indent", after_ws - segment_start))
+                segment_start = after_ws
+                col = after_ws
+                inner, nested_bq = _peel_bq_prefixes(inner)
+                if nested_bq:
+                    containers.append(("bq", nested_bq))
+                    col = 0
+                    segment_start = 0
+            if started_indented_code:
+                in_indented_code = True
+                prev_blank = False
+                out.append("")
+                continue
+        elif indent == 0:
+            container_indent = None
+        elif container_indent is not None:
+            if indent < container_indent:
+                container_indent = indent
+            containers.append(("indent", container_indent))
+
+        if inner.startswith("<!--") and "-->" not in inner[4:]:
+            html_comment_containers = tuple(containers)
+            prev_blank = False
+            out.append("")
+            continue
+
+        fence_match = _FENCE_OPEN_RE.match(inner)
+        if fence_match is not None:
+            marker = fence_match.group(1) or fence_match.group(2)
+            fence = (marker[0], len(marker), tuple(containers))
+            prev_blank = False
+            out.append("")
+            continue
+
+        prev_blank = False
+        out.append(line)
+
+    return "\n".join(out)
+
+
+def _extract_citation_keys(markdown_body: str) -> set[str]:
+    stripped = _strip_code_blocks(markdown_body)
+    stripped = _INLINE_NON_PROSE_RE.sub(" ", stripped)
+    while True:
+        updated = _MD_LINK_RE.sub(lambda m: f" {m.group(1)} ", stripped)
+        if updated == stripped:
+            break
+        stripped = updated
+    stripped = _REF_LINK_DEF_RE.sub(" ", stripped)
+    stripped = _FOOTNOTE_MARKER_RE.sub(" ", stripped)
+    stripped = _URL_RE.sub(" ", stripped)
+
+    keys: set[str] = set()
+    for bracket in _CITE_BRACKET_RE.finditer(stripped):
+        for match in _CITE_BRACKET_KEY_RE.finditer(bracket.group(1)):
+            keys.add(match.group(1) or match.group(2))
+    for match in _CITE_NARRATIVE_KEY_RE.finditer(stripped):
+        keys.add(match.group(1) or match.group(2))
+    return keys
+
+
+def _validate_site_content(posts_dir: Path, pages_dir: Path, bib_path: Path) -> list[str]:
+    """Validate structural frontmatter and BibTeX invariants across posts and pages."""
+    errors: list[str] = []
+    post_paths = sorted(posts_dir.glob("*.md"))
+    page_paths = sorted(pages_dir.glob("*.md"))
+
+    if not post_paths:
+        errors.append(f"{posts_dir}: expected at least one post")
+    page_stems = {p.stem for p in page_paths}
+    for required in ("404", "about", "contact"):
+        if required not in page_stems:
+            errors.append(f"{pages_dir}: missing required standalone page '{required}.md'")
+
+    bib_keys = set(_BIB_ENTRY_RE.findall(bib_path.read_text(encoding="utf-8")))
+    cited_bib_keys: set[str] = set()
+
+    for path in post_paths:
+        fm, body = build.parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
+        if not isinstance(fm.get("title"), str) or not fm["title"].strip():
+            errors.append(f"{path.name}: missing non-empty string 'title'")
+        date_val = fm.get("date")
+        if not isinstance(date_val, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_val):
+            errors.append(f"{path.name}: invalid ISO 'date' ({date_val!r})")
+        if "updated" in fm:
+            upd = fm["updated"]
+            if not isinstance(upd, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", upd):
+                errors.append(f"{path.name}: invalid ISO 'updated' ({upd!r})")
+            elif isinstance(date_val, str) and upd < date_val:
+                errors.append(f"{path.name}: 'updated' ({upd}) predates 'date' ({date_val})")
+        if not isinstance(fm.get("author"), str) or not fm["author"].strip():
+            errors.append(f"{path.name}: missing non-empty string 'author'")
+        if not isinstance(fm.get("description"), str) or not fm["description"].strip():
+            errors.append(f"{path.name}: missing non-empty string 'description'")
+        tags = fm.get("tags")
+        if not isinstance(tags, list) or len(tags) == 0:
+            errors.append(f"{path.name}: 'tags' must be a non-empty list")
+        else:
+            for tag in tags:
+                if not isinstance(tag, str) or not build.slugify(tag):
+                    errors.append(f"{path.name}: invalid tag {tag!r}")
+        for bool_key in ("bib", "no-toc"):
+            if bool_key in fm and not isinstance(fm[bool_key], bool):
+                errors.append(f"{path.name}: '{bool_key}' must be a boolean")
+        if "toc-depth" in fm and (
+            not isinstance(fm["toc-depth"], int)
+            or isinstance(fm["toc-depth"], bool)
+            or fm["toc-depth"] < 1
+        ):
+            errors.append(f"{path.name}: 'toc-depth' must be a positive integer")
+        if not body.strip():
+            errors.append(f"{path.name}: empty body")
+        rt = build.estimate_reading_time(body)
+        if not (1 <= rt <= 60):
+            errors.append(f"{path.name}: unexpected reading time {rt} min")
+
+        cites = _extract_citation_keys(body)
+        if fm.get("bib") is True:
+            if not cites:
+                errors.append(f"{path.name}: sets 'bib: true' but cites no BibTeX entries")
+            missing = sorted(cites - bib_keys)
+            if missing:
+                errors.append(
+                    f"{path.name}: cites keys missing from bib/bibliography.bib: {', '.join(missing)}"
+                )
+            cited_bib_keys |= cites & bib_keys
+        else:
+            stray_bib_cites = sorted(cites & bib_keys)
+            if stray_bib_cites:
+                errors.append(
+                    f"{path.name}: cites BibTeX keys ({', '.join(stray_bib_cites)}) "
+                    "without setting 'bib: true' in frontmatter"
+                )
+
+    unused_bib_keys = sorted(bib_keys - cited_bib_keys)
+    if unused_bib_keys:
+        errors.append(
+            "bib/bibliography.bib has unreferenced entries — remove them or cite them in a post "
+            f"with 'bib: true': {', '.join(unused_bib_keys)}"
+        )
+
+    for path in page_paths:
+        fm, body = build.parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
+        if not isinstance(fm.get("title"), str) or not fm["title"].strip():
+            errors.append(f"{path.name}: missing non-empty string 'title'")
+        if not isinstance(fm.get("description"), str) or not fm["description"].strip():
+            errors.append(f"{path.name}: missing non-empty string 'description'")
+        if not body.strip():
+            errors.append(f"{path.name}: empty body")
+
+    return errors
+
+
+def _is_repo_content_dir(node: ast.AST) -> str | None:
+    if (
+        isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Div)
+        and isinstance(node.left, ast.Name)
+        and node.left.id == "REPO_ROOT"
+        and isinstance(node.right, ast.Constant)
+        and node.right.value in ("posts", "pages")
+    ):
+        return str(node.right.value)
+    return None
+
+
+def _is_repo_content_file(node: ast.AST) -> tuple[str, str] | None:
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        content_dir = _is_repo_content_dir(node.left)
+        if (
+            content_dir is not None
+            and isinstance(node.right, ast.Constant)
+            and isinstance(node.right.value, str)
+        ):
+            return content_dir, node.right.value
+        if (
+            isinstance(node.left, ast.Name)
+            and node.left.id == "REPO_ROOT"
+            and isinstance(node.right, ast.Constant)
+            and isinstance(node.right.value, str)
+        ):
+            for prefix in ("posts/", "pages/"):
+                if node.right.value.startswith(prefix) and len(node.right.value) > len(prefix):
+                    return prefix[:-1], node.right.value[len(prefix) :]
+    return None
+
+
+def _references_live_content(node: ast.AST) -> bool:
+    return any(_is_repo_content_dir(child) is not None for child in ast.walk(node))
+
+
+def _collect_synthetic_post_stems(func_node: ast.AST) -> set[str]:
+    """Collect post stems explicitly created as synthetic fixtures inside a function."""
+    stems: set[str] = set()
+    for node in ast.walk(func_node):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("write_text", "write_bytes")
+            and isinstance(node.func.value, ast.BinOp)
+            and isinstance(node.func.value.op, ast.Div)
+            and _is_repo_content_dir(node.func.value.left) is None
+            and isinstance(node.func.value.right, ast.Constant)
+            and isinstance(node.func.value.right.value, str)
+            and node.func.value.right.value.endswith(".md")
+        ):
+            stems.add(node.func.value.right.value.removesuffix(".md"))
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values, strict=True):
+                if (
+                    isinstance(key, ast.Constant)
+                    and key.value == "slug"
+                    and isinstance(value, ast.Constant)
+                    and isinstance(value.value, str)
+                ):
+                    stems.add(value.value)
+    return stems
+
+
+def _find_content_coupled_test_literals(test_source: str, post_stems: set[str]) -> list[str]:
+    """Flag tests pinned to specific live posts or pages so content edits cannot break CI."""
+    tree = ast.parse(test_source)
+    errors: list[str] = []
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp):
+            live_file = _is_repo_content_file(node)
+            if live_file is not None:
+                content_dir, filename = live_file
+                errors.append(
+                    f"tests/test_build.py:{node.lineno}: targets live file "
+                    f"REPO_ROOT / {content_dir!r} / {filename!r} "
+                    "— use synthetic fixtures for file-specific tests so content edits never break CI"
+                )
+
+    funcs: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            funcs.append(stmt)
+        elif isinstance(stmt, ast.ClassDef):
+            for item in stmt.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    funcs.append(item)
+
+    live_func_names: set[str] = {fn.name for fn in funcs if _references_live_content(fn)}
+    changed = True
+    while changed:
+        changed = False
+        for fn in funcs:
+            if fn.name in live_func_names:
+                continue
+            for child in ast.walk(fn):
+                if isinstance(child, ast.Call):
+                    callee = (
+                        child.func.id
+                        if isinstance(child.func, ast.Name)
+                        else child.func.attr
+                        if isinstance(child.func, ast.Attribute)
+                        else None
+                    )
+                    if callee in live_func_names:
+                        live_func_names.add(fn.name)
+                        changed = True
+                        break
+
+    live_funcs = [fn for fn in funcs if fn.name in live_func_names]
+    referenced_globals: set[str] = {
+        child.id
+        for fn in live_funcs
+        for child in ast.walk(fn)
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load)
+    }
+
+    def _scan_stems(scope: ast.AST, excluded_stems: set[str]) -> None:
+        check_stems = sorted(post_stems - excluded_stems)
+        if not check_stems:
+            return
+        for node in ast.walk(scope):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                val = node.value
+                for stem in check_stems:
+                    if stem in val:
+                        errors.append(
+                            f"tests/test_build.py:{node.lineno}: hardcoded live post slug {stem!r} "
+                            "— use synthetic fixtures for behavior tests and structural invariants "
+                            "for real posts so content edits never break CI"
+                        )
+
+    for fn in live_funcs:
+        _scan_stems(fn, _collect_synthetic_post_stems(fn))
+
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            targets = {t.id for t in stmt.targets if isinstance(t, ast.Name)}
+            if targets & referenced_globals:
+                _scan_stems(stmt.value, set())
+        elif (
+            isinstance(stmt, ast.AnnAssign)
+            and isinstance(stmt.target, ast.Name)
+            and stmt.target.id in referenced_globals
+            and stmt.value is not None
+        ):
+            _scan_stems(stmt.value, set())
+
+    return errors
+
+
 class FrontmatterParserTests(unittest.TestCase):
-    def test_all_real_posts_and_pages_parse_accurately(self) -> None:
-        post_paths = sorted((REPO_ROOT / "posts").glob("*.md"))
-        page_paths = sorted((REPO_ROOT / "pages").glob("*.md"))
-        self.assertGreaterEqual(len(post_paths), 22)
-        self.assertEqual([p.stem for p in page_paths], ["404", "about", "contact"])
+    def test_all_real_posts_and_pages_satisfy_invariants(self) -> None:
+        errors = _validate_site_content(
+            REPO_ROOT / "posts",
+            REPO_ROOT / "pages",
+            REPO_ROOT / "bib" / "bibliography.bib",
+        )
+        self.assertEqual(errors, [], "\n".join(errors))
 
-        bib_posts: list[str] = []
-        no_toc_posts: list[str] = []
-        updated_posts: dict[str, str] = {}
+    def test_content_tests_decoupled_from_live_posts_and_pages(self) -> None:
+        post_stems = {p.stem for p in (REPO_ROOT / "posts").glob("*.md")}
+        test_source = Path(__file__).read_text(encoding="utf-8")
+        coupled = _find_content_coupled_test_literals(test_source, post_stems)
+        self.assertEqual(coupled, [], "\n".join(coupled))
 
-        for path in post_paths:
-            with self.subTest(path=path.name):
-                fm, body = build.parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
-                self.assertIsInstance(fm.get("title"), str)
-                self.assertTrue(fm["title"].strip())
-                self.assertRegex(str(fm.get("date")), r"^\d{4}-\d{2}-\d{2}$")
-                self.assertEqual(fm.get("author"), "Jose Storopoli")
-                self.assertIsInstance(fm.get("description"), str)
-                self.assertTrue(fm["description"].strip(), f"{path.name} missing description")
-                self.assertIsInstance(fm.get("tags"), list)
-                self.assertGreater(len(fm["tags"]), 0)
-                for tag in fm["tags"]:
-                    self.assertIsInstance(tag, str)
-                    self.assertTrue(build.slugify(tag))
-                self.assertTrue(body.strip())
+        # Adding a future post and rewriting pages/about.md must keep all invariants green.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            shutil.copytree(REPO_ROOT / "posts", tmp / "posts")
+            shutil.copytree(REPO_ROOT / "pages", tmp / "pages")
+            shutil.copyfile(REPO_ROOT / "bib" / "bibliography.bib", tmp / "bibliography.bib")
 
-                if fm.get("bib") is True:
-                    bib_posts.append(path.stem)
-                if fm.get("no-toc") is True:
-                    no_toc_posts.append(path.stem)
-                if "updated" in fm:
-                    updated_posts[path.stem] = fm["updated"]
+            (tmp / "posts" / "2099-01-01-future-post.md").write_text(
+                "---\n"
+                "title: Future Post\n"
+                "date: 2099-01-01\n"
+                "updated: 2099-02-01\n"
+                "author: Jose Storopoli\n"
+                "description: A future essay.\n"
+                "tags: [gardening]\n"
+                "no-toc: true\n"
+                "---\n"
+                "Fresh content.\n",
+                encoding="utf-8",
+            )
+            (tmp / "pages" / "about.md").write_text(
+                "---\n"
+                "title: About\n"
+                "description: Updated bio.\n"
+                "---\n"
+                "Completely rewritten bio without previous links or sections.\n",
+                encoding="utf-8",
+            )
 
-                # Reading time should be sensible (1..40 min)
-                rt = build.estimate_reading_time(body)
-                self.assertGreaterEqual(rt, 1)
-                self.assertLessEqual(rt, 40)
+            errors = _validate_site_content(tmp / "posts", tmp / "pages", tmp / "bibliography.bib")
+            self.assertEqual(errors, [], "\n".join(errors))
+            posts = build.collect_posts(sorted((tmp / "posts").glob("*.md")))
+            pages = build.collect_pages(sorted((tmp / "pages").glob("*.md")))
+            sitemap = build.generate_sitemap(posts, pages)
+            self.assertIn("<lastmod>2099-02-01</lastmod>", sitemap)
 
+    def test_content_coupling_guard_distinguishes_synthetic_fixtures(self) -> None:
+        test_source = Path(__file__).read_text(encoding="utf-8")
+        # A future live post whose slug collides with a synthetic fixture must not trip the guard.
+        colliding_stems = {
+            "2026-01-04-alpha",
+            "2025-01-01-alpha",
+            "2026-01-04-gamma",
+            "2026-01-04-sample",
+            "2099-01-01-future-post",
+        }
         self.assertEqual(
-            bib_posts,
-            [
-                "2023-11-23-lindley_paradox",
-                "2024-06-08-zkp",
-                "2024-11-15-taproot",
-                "2025-02-10-bitvm",
-                "2025-04-07-randomness",
-            ],
+            _find_content_coupled_test_literals(test_source, colliding_stems),
+            [],
         )
-        self.assertEqual(
-            no_toc_posts,
-            [
-                "2025-08-09-letter-to-my-son",
-                "2025-11-09-bifi",
-            ],
-        )
-        self.assertEqual(updated_posts.get("2026-01-04-evm-yubikeys"), "2026-11-25")
 
-        for path in page_paths:
-            with self.subTest(path=path.name):
-                fm, body = build.parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
-                self.assertIsInstance(fm.get("title"), str)
-                self.assertTrue(fm["title"].strip())
-                self.assertIsInstance(fm.get("description"), str)
-                self.assertTrue(fm["description"].strip(), f"{path.name} missing description")
-                self.assertTrue(body.strip())
-
-        # Specifically verify pages/about.md frontmatter parses and its body is not truncated.
-        about_fm, about_body = build.parse_frontmatter(
-            (REPO_ROOT / "pages" / "about.md").read_text(encoding="utf-8"),
-            "pages/about.md",
+        # Actual live-content coupling (direct file paths or hardcoded slugs in live-content tests)
+        # must still be caught.
+        bad_direct = (
+            "def test_bad():\n"
+            '    return (REPO_ROOT / "posts" / "2026-01-04-alpha.md").read_text()\n'
         )
-        self.assertEqual(about_fm["title"], "About")
-        self.assertIn('<img src="/pp.jpg"', about_body)
-        self.assertIn("https://sudoku.storopoli.com", about_body)
+        self.assertTrue(_find_content_coupled_test_literals(bad_direct, {"2026-01-04-alpha"}))
+
+        bad_live_slug = (
+            "def test_bad_slug():\n"
+            '    posts = list((REPO_ROOT / "posts").glob("*.md"))\n'
+            '    assert posts[0].stem == "2026-01-04-alpha"\n'
+        )
+        self.assertTrue(_find_content_coupled_test_literals(bad_live_slug, {"2026-01-04-alpha"}))
+
+        bad_global_slug = (
+            'EXPECTED = ["2026-01-04-alpha"]\n'
+            "def test_bad_global():\n"
+            '    return [p.stem for p in (REPO_ROOT / "posts").glob("*.md")] == EXPECTED\n'
+        )
+        self.assertTrue(_find_content_coupled_test_literals(bad_global_slug, {"2026-01-04-alpha"}))
+
+        bad_helper_slug = (
+            "def _load_real():\n"
+            '    return list((REPO_ROOT / "posts").glob("*.md"))\n'
+            "def test_bad_helper():\n"
+            '    assert _load_real()[0].stem == "2026-01-04-alpha"\n'
+        )
+        self.assertTrue(_find_content_coupled_test_literals(bad_helper_slug, {"2026-01-04-alpha"}))
 
     def test_crlf_bom_and_extra_thematic_breaks(self) -> None:
         doc = (
@@ -187,12 +739,470 @@ class FrontmatterParserTests(unittest.TestCase):
             build.parse_frontmatter("---\ndate: 2024-02-31\n---\nbody\n")
 
     def test_collect_posts_sorts_newest_first(self) -> None:
-        posts = build.collect_posts(sorted((REPO_ROOT / "posts").glob("*.md")))
-        dates = [p["date"] for p in posts]
-        self.assertEqual(dates, sorted(dates, reverse=True))
-        self.assertEqual(posts[0]["slug"], "2026-01-04-evm-yubikeys")
-        self.assertEqual(posts[0]["updated"], "2026-11-25")
-        self.assertGreaterEqual(posts[0]["reading_time"], 1)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            posts_dir = Path(tmpdir)
+            (posts_dir / "2025-01-01-alpha.md").write_text(
+                "---\ntitle: Alpha\ndate: 2025-01-01\ntags: [math]\n---\nAlpha body.\n",
+                encoding="utf-8",
+            )
+            (posts_dir / "2025-01-01-beta.md").write_text(
+                "---\ntitle: Beta\ndate: 2025-01-01\ntags: [math]\n---\nBeta body.\n",
+                encoding="utf-8",
+            )
+            (posts_dir / "2026-01-04-gamma.md").write_text(
+                "---\ntitle: Gamma\ndate: 2026-01-04\nupdated: 2026-11-25\ntags: [rust]\n---\nGamma body.\n",
+                encoding="utf-8",
+            )
+            synthetic = build.collect_posts(sorted(posts_dir.glob("*.md")))
+            self.assertEqual(
+                [p["slug"] for p in synthetic],
+                ["2026-01-04-gamma", "2025-01-01-beta", "2025-01-01-alpha"],
+            )
+            self.assertEqual(synthetic[0]["updated"], "2026-11-25")
+            self.assertGreaterEqual(synthetic[0]["reading_time"], 1)
+
+        real_posts = build.collect_posts(sorted((REPO_ROOT / "posts").glob("*.md")))
+        keys = [(p["date"], p["slug"]) for p in real_posts]
+        self.assertEqual(keys, sorted(keys, reverse=True))
+
+
+class CitationExtractionTests(unittest.TestCase):
+    def test_extracts_supported_pandoc_citation_forms(self) -> None:
+        cases = {
+            "parenthetical": ("See [@alpha2024].", {"alpha2024"}),
+            "parenthetical_locator_and_prefix": (
+                "Result [see @alpha2024, pp. 10-12].",
+                {"alpha2024"},
+            ),
+            "parenthetical_multiple": (
+                "Prior work [@alpha2024; @beta-2025, ch. 1].",
+                {"alpha2024", "beta-2025"},
+            ),
+            "parenthetical_multiline": (
+                "Prior work [see @alpha2024,\np. 4; also -@beta-2025].",
+                {"alpha2024", "beta-2025"},
+            ),
+            "suppress_author": ("Author argues this [-@alpha2024].", {"alpha2024"}),
+            "suppress_author_prefix_and_locator": (
+                "Author argues [see -@alpha2024, p. 42].",
+                {"alpha2024"},
+            ),
+            "mixed_normal_and_suppress_author": (
+                "Compare [@alpha2024; -@beta-2025] and [-@gamma:2026;-@delta.2027].",
+                {"alpha2024", "beta-2025", "gamma:2026", "delta.2027"},
+            ),
+            "narrative_start_of_line": ("@alpha2024 argued this point.", {"alpha2024"}),
+            "narrative_mid_sentence_and_locator": (
+                "As @alpha2024 [p. 33] showed, @beta-2025 agrees.",
+                {"alpha2024", "beta-2025"},
+            ),
+            "narrative_with_punctuation_and_delimiters": (
+                'See (@alpha2024), "@beta-2025", *@gamma:2026*, @delta.2027: and @epsilon_2028\'s work.',
+                {"alpha2024", "beta-2025", "gamma:2026", "delta.2027", "epsilon_2028"},
+            ),
+            "braced_keys": (
+                "Forms [@{alpha2024}], [-@{beta-2025}], and @{gamma:2026}.",
+                {"alpha2024", "beta-2025", "gamma:2026"},
+            ),
+            "footnote_definition": (
+                "[^note]: Based on @alpha2024 and [-@beta-2025].",
+                {"alpha2024", "beta-2025"},
+            ),
+            "indented_footnote_and_list_continuations": (
+                (
+                    "[^note]:\n"
+                    "    First paragraph.\n"
+                    "\n"
+                    "    Second paragraph citing @alpha2024 and [-@beta-2025].\n"
+                    "\n"
+                    "- List item\n"
+                    "\n"
+                    "  Continuation citing @gamma:2026.\n"
+                    "\n"
+                    "Lazy continuation\n"
+                    "    citing @delta.2027.\n"
+                ),
+                {"alpha2024", "beta-2025", "gamma:2026", "delta.2027"},
+            ),
+            "html_comment_with_unmatched_backtick": (
+                "<!-- An unfinished ` example -->\n\nSee [@alpha2024] and `code`.",
+                {"alpha2024"},
+            ),
+            "inline_comment_with_unmatched_backtick": (
+                "Text <!-- unfinished ` --> and @alpha2024 with `code`.",
+                {"alpha2024"},
+            ),
+            "multiline_comment_with_fence_and_backtick": (
+                (
+                    "<!--\n"
+                    "```julia\n"
+                    "unclosed ` comment\n"
+                    "-->\n"
+                    "\n"
+                    "See [-@alpha2024] and `code`.\n"
+                ),
+                {"alpha2024"},
+            ),
+            "inline_code_with_comment_and_math_delimiters": (
+                "Use `<!--` and `$` before [@alpha2024], then `-->` and $x$.",
+                {"alpha2024"},
+            ),
+            "list_item_starting_with_fenced_code": (
+                (
+                    "-   ```julia\n"
+                    "    @model function demo()\n"
+                    "    end\n"
+                    "    ```\n"
+                    "\n"
+                    "See [@alpha2024].\n"
+                ),
+                {"alpha2024"},
+            ),
+            "ordered_and_nested_list_starting_with_fenced_code": (
+                (
+                    "1.  ```python\n"
+                    "    @decorator\n"
+                    "    def f(): pass\n"
+                    "    ```\n"
+                    "\n"
+                    "- - ~~~toml\n"
+                    "    @ignored\n"
+                    "    ~~~\n"
+                    "\n"
+                    "[^fn]: ```julia\n"
+                    "    @fn_code\n"
+                    "    ```\n"
+                    "\n"
+                    "See [-@alpha2024] and @beta-2025.\n"
+                ),
+                {"alpha2024", "beta-2025"},
+            ),
+            "list_item_first_line_indented_code_and_comment": (
+                (
+                    "-     @indented_on_list_first_line\n"
+                    "      @still_indented\n"
+                    "\n"
+                    "-   <!--\n"
+                    "    @commented_in_list\n"
+                    "    -->\n"
+                    "\n"
+                    "See [@alpha2024].\n"
+                ),
+                {"alpha2024"},
+            ),
+            "list_contained_blockquote_fenced_code": (
+                (
+                    "1.  > ```julia\n"
+                    "    > @model function demo()\n"
+                    "    > end\n"
+                    "    > ```\n"
+                    "\n"
+                    "See [@alpha2024].\n"
+                ),
+                {"alpha2024"},
+            ),
+            "nested_blockquote_and_list_fenced_and_comment_containers": (
+                (
+                    "> -   ```julia\n"
+                    ">     @model_in_quoted_list\n"
+                    ">     ```\n"
+                    "\n"
+                    "> 1.  > ```python\n"
+                    ">     > @decorator\n"
+                    ">     > ```\n"
+                    "\n"
+                    "1.  > <!--\n"
+                    "    > @commented_in_quoted_list\n"
+                    "    > -->\n"
+                    "\n"
+                    "> ```julia\n"
+                    "> @unclosed_fence_in_quote\n"
+                    "\n"
+                    "See [@alpha2024] and [-@beta-2025].\n"
+                ),
+                {"alpha2024", "beta-2025"},
+            ),
+        }
+        for name, (body, expected) in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(_extract_citation_keys(body), expected)
+
+    def test_ignores_non_citation_at_signs(self) -> None:
+        body = (
+            "Escaped \\@alpha2024, [\\@beta-2025], and [\\-@gamma:2026].\n"
+            "Email user@example.com, [user@example.com], <user@example.com>,\n"
+            "and [contact](mailto:user@example.com).\n"
+            "URLs https://example.com/@alpha2024, <https://example.com/@beta-2025>,\n"
+            "[profile](https://example.com/@gamma:2026), and ![img](/img/@delta.png).\n"
+            "[ref]: https://example.com/@epsilon_2028\n"
+            "Inline code `@alpha2024`, `[-@beta-2025]`, `` `@gamma:2026` ``.\n"
+            "<!-- @alpha2024 [-@beta-2025] -->\n"
+            '<a href="https://example.com/@alpha2024">link</a>\n'
+            "Inline math $@alpha2024$ and display math:\n"
+            "$$\n@beta-2025\n$$\n"
+            "Word-attached foo-@alpha2024, [foo-@beta-2025], [--@gamma:2026],\n"
+            "bare -@delta.2027 outside brackets, @@epsilon_2028, and footnote [^@note].\n"
+            "```julia\n"
+            "@model function demo()\n"
+            "[-@alpha2024]\n"
+            "```\n"
+            "   ~~~toml\n"
+            '   remote = "git@github.com:org/repo"\n'
+            "   @beta-2025\n"
+            "   ~~~\n"
+            "\n"
+            "    @model function indented_spaces()\n"
+            "        x = [-@alpha2024]\n"
+            "    end\n"
+            "\n"
+            "\t@macro_tab_indented\n"
+            "\n"
+            "> Quoted code:\n"
+            ">\n"
+            ">     @quoted_indented\n"
+            "\n"
+            "[^fn]:\n"
+            "    Footnote prose.\n"
+            "\n"
+            "        @indented_code_in_footnote\n"
+            "\n"
+            "- List item\n"
+            "\n"
+            "      @indented_code_in_list\n"
+        )
+        self.assertEqual(_extract_citation_keys(body), set())
+
+    def test_validate_site_content_accepts_suppress_author_and_narrative_citations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            posts_dir = tmp / "posts"
+            pages_dir = tmp / "pages"
+            posts_dir.mkdir()
+            pages_dir.mkdir()
+
+            for page_name in ("404", "about", "contact"):
+                (pages_dir / f"{page_name}.md").write_text(
+                    f'---\ntitle: "Page {page_name}"\ndescription: Page {page_name}.\n---\nBody.\n',
+                    encoding="utf-8",
+                )
+
+            bib_path = tmp / "bibliography.bib"
+            bib_path.write_text(
+                "@article{alpha2024,\n  title = {Alpha},\n}\n"
+                "@book{beta-2025,\n  title = {Beta},\n}\n"
+                "@misc{gamma:2026,\n  title = {Gamma},\n}\n"
+                "@misc{delta.2027,\n  title = {Delta},\n}\n",
+                encoding="utf-8",
+            )
+
+            (posts_dir / "2026-01-01-suppress-author.md").write_text(
+                "---\n"
+                "title: Suppress Author Only\n"
+                "date: 2026-01-01\n"
+                "author: Test Author\n"
+                "description: Uses suppress-author syntax.\n"
+                "tags: [testing]\n"
+                "bib: true\n"
+                "---\n"
+                "The author proved this earlier [-@alpha2024, p. 7].\n",
+                encoding="utf-8",
+            )
+            (posts_dir / "2026-01-02-narrative.md").write_text(
+                "---\n"
+                "title: Narrative Only\n"
+                "date: 2026-01-02\n"
+                "author: Test Author\n"
+                "description: Uses narrative and braced syntax.\n"
+                "tags: [testing]\n"
+                "bib: true\n"
+                "---\n"
+                "@beta-2025 [p. 12] introduced the idea, and @{gamma:2026} extended it [-@{delta.2027}].\n",
+                encoding="utf-8",
+            )
+
+            errors = _validate_site_content(posts_dir, pages_dir, bib_path)
+            self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_validate_site_content_catches_missing_and_stray_suppress_or_narrative_citations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            posts_dir = tmp / "posts"
+            pages_dir = tmp / "pages"
+            posts_dir.mkdir()
+            pages_dir.mkdir()
+
+            for page_name in ("404", "about", "contact"):
+                (pages_dir / f"{page_name}.md").write_text(
+                    f'---\ntitle: "Page {page_name}"\ndescription: Page {page_name}.\n---\nBody.\n',
+                    encoding="utf-8",
+                )
+
+            bib_path = tmp / "bibliography.bib"
+            bib_path.write_text(
+                "@article{alpha2024,\n  title = {Alpha},\n}\n"
+                "@book{beta-2025,\n  title = {Beta},\n}\n",
+                encoding="utf-8",
+            )
+
+            (posts_dir / "2026-01-01-missing-bib-keys.md").write_text(
+                "---\n"
+                "title: Missing Keys\n"
+                "date: 2026-01-01\n"
+                "author: Test Author\n"
+                "description: Cites unknown keys.\n"
+                "tags: [testing]\n"
+                "bib: true\n"
+                "---\n"
+                "See [-@ghost2026] and @phantom2027.\n",
+                encoding="utf-8",
+            )
+            (posts_dir / "2026-01-02-stray-without-bib.md").write_text(
+                "---\n"
+                "title: Stray Citations\n"
+                "date: 2026-01-02\n"
+                "author: Test Author\n"
+                "description: Forgot bib true.\n"
+                "tags: [testing]\n"
+                "---\n"
+                "As @alpha2024 noted [-@beta-2025].\n",
+                encoding="utf-8",
+            )
+
+            errors = _validate_site_content(posts_dir, pages_dir, bib_path)
+            joined = "\n".join(errors)
+            self.assertIn("ghost2026", joined)
+            self.assertIn("phantom2027", joined)
+            self.assertIn("without setting 'bib: true'", joined)
+            self.assertIn("alpha2024", joined)
+            self.assertIn("beta-2025", joined)
+            self.assertIn("unreferenced entries", joined)
+
+    def test_validate_site_content_ignores_code_and_escaped_at_in_bib_post(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            posts_dir = tmp / "posts"
+            pages_dir = tmp / "pages"
+            posts_dir.mkdir()
+            pages_dir.mkdir()
+
+            for page_name in ("404", "about", "contact"):
+                (pages_dir / f"{page_name}.md").write_text(
+                    f'---\ntitle: "Page {page_name}"\ndescription: Page {page_name}.\n---\nBody.\n',
+                    encoding="utf-8",
+                )
+
+            bib_path = tmp / "bibliography.bib"
+            bib_path.write_text("@article{alpha2024,\n  title = {Alpha},\n}\n", encoding="utf-8")
+
+            (posts_dir / "2026-01-01-no-real-cites.md").write_text(
+                "---\n"
+                "title: No Real Citations\n"
+                "date: 2026-01-01\n"
+                "author: Test Author\n"
+                "description: Only escaped, code, and URL at-signs.\n"
+                "tags: [testing]\n"
+                "bib: true\n"
+                "---\n"
+                "See \\@alpha2024, `[-@alpha2024]`, and https://example.com/@alpha2024.\n"
+                "\n"
+                "    @model function demo()\n"
+                "        return @alpha2024\n"
+                "    end\n",
+                encoding="utf-8",
+            )
+
+            errors = _validate_site_content(posts_dir, pages_dir, bib_path)
+            joined = "\n".join(errors)
+            self.assertIn("cites no BibTeX entries", joined)
+            self.assertIn("unreferenced entries", joined)
+            self.assertNotIn("model", joined)
+
+    def test_validate_site_content_ignores_indented_code_in_valid_bib_post(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            posts_dir = tmp / "posts"
+            pages_dir = tmp / "pages"
+            posts_dir.mkdir()
+            pages_dir.mkdir()
+
+            for page_name in ("404", "about", "contact"):
+                (pages_dir / f"{page_name}.md").write_text(
+                    f'---\ntitle: "Page {page_name}"\ndescription: Page {page_name}.\n---\nBody.\n',
+                    encoding="utf-8",
+                )
+
+            bib_path = tmp / "bibliography.bib"
+            bib_path.write_text("@article{alpha2024,\n  title = {Alpha},\n}\n", encoding="utf-8")
+
+            (posts_dir / "2026-01-01-bib-with-indented-code.md").write_text(
+                "---\n"
+                "title: Bib Post With Indented Code\n"
+                "date: 2026-01-01\n"
+                "author: Test Author\n"
+                "description: Cites entry and includes indented code block.\n"
+                "tags: [testing]\n"
+                "bib: true\n"
+                "---\n"
+                "As shown earlier [-@alpha2024], consider:\n"
+                "\n"
+                "    @model function demo()\n"
+                "        x ~ Normal(0, 1)\n"
+                "    end\n",
+                encoding="utf-8",
+            )
+
+            errors = _validate_site_content(posts_dir, pages_dir, bib_path)
+            self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_validate_site_content_accepts_bibtex_whitespace_and_directives(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            posts_dir = tmp / "posts"
+            pages_dir = tmp / "pages"
+            posts_dir.mkdir()
+            pages_dir.mkdir()
+
+            for page_name in ("404", "about", "contact"):
+                (pages_dir / f"{page_name}.md").write_text(
+                    f'---\ntitle: "Page {page_name}"\ndescription: Page {page_name}.\n---\nBody.\n',
+                    encoding="utf-8",
+                )
+
+            bib_path = tmp / "bibliography.bib"
+            bib_path.write_text(
+                "@comment{ignored note, with comma}\n"
+                '@preamble{"ignored preamble, with comma"}\n'
+                '@string{press = "Test Press, Inc."}\n'
+                "@article{\n"
+                "  alpha2024,\n"
+                "  title = {Alpha},\n"
+                "}\n"
+                "@book { beta-2025 ,\n"
+                "  title = {Beta},\n"
+                "}\n"
+                "@MISC(\n"
+                "  gamma:2026\n"
+                "  ,\n"
+                "  title = {Gamma},\n"
+                ")\n",
+                encoding="utf-8",
+            )
+
+            (posts_dir / "2026-01-01-bib-formatting.md").write_text(
+                "---\n"
+                "title: Bib Formatting\n"
+                "date: 2026-01-01\n"
+                "author: Test Author\n"
+                "description: Cites entries formatted with varied BibTeX whitespace.\n"
+                "tags: [testing]\n"
+                "bib: true\n"
+                "---\n"
+                "See [@alpha2024], [-@beta-2025], and @gamma:2026.\n",
+                encoding="utf-8",
+            )
+
+            errors = _validate_site_content(posts_dir, pages_dir, bib_path)
+            self.assertEqual(errors, [], "\n".join(errors))
 
 
 SAMPLE_TYPST_POST_HTML = """<!DOCTYPE html>
@@ -234,7 +1244,7 @@ SAMPLE_TYPST_POST_HTML = """<!DOCTYPE html>
         </section>
       </article>
       <nav class="post-nav" aria-label="Post navigation">
-        <div class="post-nav-prev"><a href="/posts/2025-11-09-bifi.html" rel="prev"><span class="post-nav-label">← Previous</span><span class="post-nav-title">BiFi</span></a></div>
+        <div class="post-nav-prev"><a href="/posts/older.html" rel="prev"><span class="post-nav-label">← Previous</span><span class="post-nav-title">Older Post</span></a></div>
       </nav>
     </main>
     <footer>Footer</footer>
@@ -577,29 +1587,63 @@ class AtomFeedAndSitemapTests(unittest.TestCase):
         self.assertIn('<xsl:attribute name="href">', xsl_text)
 
     def test_sitemap_xml_and_robots_txt(self) -> None:
+        synthetic_posts = [
+            {
+                "slug": "2026-01-04-sample",
+                "url": "/posts/2026-01-04-sample.html",
+                "title": "Sample",
+                "date": "2026-01-04",
+                "updated": "2026-11-25",
+                "tags": ["web development"],
+            },
+            {
+                "slug": "2024-11-15-older",
+                "url": "/posts/2024-11-15-older.html",
+                "title": "Older",
+                "date": "2024-11-15",
+                "tags": ["math"],
+            },
+        ]
+        synthetic_pages = [
+            {"name": "404", "title": "Not Found"},
+            {"name": "about", "title": "About"},
+            {"name": "contact", "title": "Contact"},
+        ]
+        syn_root = ET.fromstring(build.generate_sitemap(synthetic_posts, synthetic_pages))
+        syn_urls = {
+            url.findtext("sm:loc", namespaces=SITEMAP_NS): url.findtext("sm:lastmod", namespaces=SITEMAP_NS)
+            for url in syn_root.findall("sm:url", namespaces=SITEMAP_NS)
+        }
+        self.assertEqual(syn_urls["https://storopoli.com/"], "2026-11-25")
+        self.assertEqual(syn_urls["https://storopoli.com/archive.html"], "2026-11-25")
+        self.assertIn("https://storopoli.com/about.html", syn_urls)
+        self.assertIn("https://storopoli.com/contact.html", syn_urls)
+        self.assertNotIn("https://storopoli.com/404.html", syn_urls)
+        self.assertEqual(syn_urls["https://storopoli.com/posts/2026-01-04-sample.html"], "2026-11-25")
+        self.assertEqual(syn_urls["https://storopoli.com/posts/2024-11-15-older.html"], "2024-11-15")
+        self.assertEqual(syn_urls["https://storopoli.com/tags/web-development.html"], "2026-11-25")
+
         posts = build.collect_posts(sorted((REPO_ROOT / "posts").glob("*.md")))
         pages = build.collect_pages(sorted((REPO_ROOT / "pages").glob("*.md")))
-        sitemap_xml = build.generate_sitemap(posts, pages)
-
-        root = ET.fromstring(sitemap_xml)
+        root = ET.fromstring(build.generate_sitemap(posts, pages))
         urls = {
             url.findtext("sm:loc", namespaces=SITEMAP_NS): url.findtext("sm:lastmod", namespaces=SITEMAP_NS)
             for url in root.findall("sm:url", namespaces=SITEMAP_NS)
         }
-        self.assertEqual(urls["https://storopoli.com/"], "2026-11-25")
-        self.assertEqual(urls["https://storopoli.com/archive.html"], "2026-11-25")
-        self.assertIn("https://storopoli.com/about.html", urls)
-        self.assertIn("https://storopoli.com/contact.html", urls)
+        expected_latest = max(p.get("updated") or p["date"] for p in posts)
+        self.assertEqual(urls["https://storopoli.com/"], expected_latest)
+        self.assertEqual(urls["https://storopoli.com/archive.html"], expected_latest)
         self.assertNotIn("https://storopoli.com/404.html", urls)
-        self.assertEqual(
-            urls["https://storopoli.com/posts/2026-01-04-evm-yubikeys.html"],
-            "2026-11-25",
-        )
-        self.assertEqual(
-            urls["https://storopoli.com/posts/2024-11-15-taproot.html"],
-            "2024-11-15",
-        )
-        self.assertIn("https://storopoli.com/tags/web-development.html", urls)
+        for page in pages:
+            if page["name"] != "404":
+                self.assertIn(f"https://storopoli.com/{page['name']}.html", urls)
+        for post in posts:
+            self.assertEqual(
+                urls[f"https://storopoli.com{post['url']}"],
+                post.get("updated") or post["date"],
+            )
+        for tag in {t for p in posts for t in p["tags"]}:
+            self.assertIn(f"https://storopoli.com/tags/{build.slugify(tag)}.html", urls)
 
         robots = (REPO_ROOT / "static" / "robots.txt").read_text(encoding="utf-8")
         self.assertIn("Sitemap: https://storopoli.com/sitemap.xml", robots)
