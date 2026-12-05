@@ -18,15 +18,26 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Read toolchain versions from mise.toml
+        id: toolchain
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+          with open("mise.toml", "rb") as f:
+              tools = tomllib.load(f)["tools"]
+          print(f"typst={tools['typst']}")
+          print(f"pandoc={tools['pandoc']}")
+          PY
+
       - name: Install Typst
         uses: typst-community/setup-typst@00ad6338f0b34724ea002136bfb701a6c18585b0 # v5.3
         with:
-          typst-version: "0.15.0"
+          typst-version: ${{ steps.toolchain.outputs.typst }}
 
       - name: Install Pandoc
         uses: pandoc/actions/setup@86321b6dd4675f5014c611e05088e10d4939e09e # v1.1.1
         with:
-          version: "3.14"
+          version: ${{ steps.toolchain.outputs.pandoc }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3

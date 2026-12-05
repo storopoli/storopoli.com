@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
@@ -836,6 +837,120 @@ class PipelineMechanicsTests(unittest.TestCase):
                         root, 2, static_dir, staging_dir, cache_images, manifest_path
                     )
                 self.assertIn("requires uv", str(ctx.exception))
+
+
+def _check_readme_toolchain_pins(readme_text: str, typst_ver: str, pandoc_ver: str) -> list[str]:
+    """Return mismatch errors if README.md drifts from mise.toml toolchain pins."""
+    errors: list[str] = []
+    for tool, expected in (("Typst", typst_ver), ("Pandoc", pandoc_ver)):
+        matches = re.findall(rf"\b{tool}\s+(\d+\.\d+(?:\.\d+)*)\b", readme_text)
+        if not matches:
+            errors.append(
+                f"README.md does not mention {tool} {expected} (expected from mise.toml)"
+            )
+        else:
+            for found in matches:
+                if found != expected:
+                    errors.append(
+                        f"README.md mentions {tool} {found}, expected {expected} from mise.toml "
+                        "— update README.md to match mise.toml"
+                    )
+    return errors
+
+
+def _check_action_pin_consistency(workflows: dict[str, str]) -> list[str]:
+    """Verify every GitHub Action is SHA-pinned consistently across workflows."""
+    errors: list[str] = []
+    seen: dict[str, tuple[str, str, str]] = {}
+    uses_re = re.compile(r"^\s*-?\s*uses:\s*([^\s@#]+)@([^\s#]+)(?:\s*#\s*(.+?))?\s*$")
+    sha_re = re.compile(r"^[0-9a-f]{40}$")
+    for wf_name, content in sorted(workflows.items()):
+        for lineno, line in enumerate(content.splitlines(), 1):
+            m = uses_re.match(line)
+            if not m:
+                continue
+            action, ref, comment = m.group(1), m.group(2), (m.group(3) or "").strip()
+            if not sha_re.fullmatch(ref):
+                errors.append(
+                    f"{wf_name}:{lineno}: {action}@{ref} is not pinned to a 40-char commit SHA"
+                )
+            if not comment:
+                errors.append(
+                    f"{wf_name}:{lineno}: {action}@{ref} is missing a '# vX.Y.Z' version comment"
+                )
+            if action in seen:
+                prev_wf, prev_ref, prev_comment = seen[action]
+                if ref != prev_ref or comment != prev_comment:
+                    errors.append(
+                        f"{wf_name}:{lineno}: {action} pin ({ref} # {comment}) disagrees with "
+                        f"{prev_wf} ({prev_ref} # {prev_comment}) — align pins across workflows"
+                    )
+            else:
+                seen[action] = (wf_name, ref, comment)
+    return errors
+
+
+class ToolchainPinsTests(unittest.TestCase):
+    def test_mise_toml_is_single_source_of_truth_for_ci_workflows(self) -> None:
+        tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8")).get("tools", {})
+        for name in ("typst", "pandoc"):
+            self.assertRegex(
+                str(tools.get(name, "")),
+                r"^\d+\.\d+(?:\.\d+)*$",
+                f"mise.toml must pin an exact {name} version",
+            )
+
+        for wf_name in ("build.yml", "links.yml"):
+            wf_path = REPO_ROOT / ".github" / "workflows" / wf_name
+            wf_text = wf_path.read_text(encoding="utf-8")
+            with self.subTest(workflow=wf_name):
+                self.assertIn(
+                    'open("mise.toml"',
+                    wf_text,
+                    f"{wf_name}: read toolchain versions from mise.toml instead of hardcoding them",
+                )
+                self.assertIn(
+                    "typst-version: ${{ steps.toolchain.outputs.typst }}",
+                    wf_text,
+                    f"{wf_name}: pass steps.toolchain.outputs.typst to setup-typst",
+                )
+                self.assertIn(
+                    "version: ${{ steps.toolchain.outputs.pandoc }}",
+                    wf_text,
+                    f"{wf_name}: pass steps.toolchain.outputs.pandoc to pandoc/actions/setup",
+                )
+
+    def test_readme_matches_mise_toolchain_versions(self) -> None:
+        tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))["tools"]
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        errors = _check_readme_toolchain_pins(readme, tools["typst"], tools["pandoc"])
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_zizmor_pin_consistent_across_workflows(self) -> None:
+        versions: dict[str, str] = {}
+        for wf_name in ("zizmor.yml", "cron-zizmor.yml"):
+            wf_text = (REPO_ROOT / ".github" / "workflows" / wf_name).read_text(encoding="utf-8")
+            m = re.search(r"uvx\s+zizmor==([0-9]+\.[0-9]+\.[0-9]+)\b", wf_text)
+            self.assertIsNotNone(
+                m,
+                f".github/workflows/{wf_name}: pin zizmor with 'uvx zizmor==X.Y.Z'",
+            )
+            assert m is not None
+            versions[wf_name] = m.group(1)
+        self.assertEqual(
+            versions["zizmor.yml"],
+            versions["cron-zizmor.yml"],
+            f"zizmor pins drifted between zizmor.yml ({versions['zizmor.yml']}) and "
+            f"cron-zizmor.yml ({versions['cron-zizmor.yml']}) — align both files",
+        )
+
+    def test_github_action_pins_consistent_across_workflows(self) -> None:
+        wf_dir = REPO_ROOT / ".github" / "workflows"
+        workflows = {
+            p.name: p.read_text(encoding="utf-8") for p in sorted(wf_dir.glob("*.yml"))
+        }
+        errors = _check_action_pin_consistency(workflows)
+        self.assertEqual(errors, [], "\n".join(errors))
 
 
 if __name__ == "__main__":
