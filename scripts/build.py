@@ -9,7 +9,7 @@ pipeline, postprocess.py, and gen-feed.py:
    the input file, Lua filter, and Pandoc version.
 2. Parses YAML frontmatter directly in Python (zero `typst eval` / `jq`
    spawns), computes reading time, and writes .cache/posts.json.
-3. Compiles posts, standalone pages, and listings in parallel via Typst 0.15.0
+3. Compiles posts, standalone pages, and listings in parallel via Typst
    HTML export, failing loudly on any unexpected Typst warning.
 4. Post-processes every HTML page in-process with html.parser:
    - injects per-page <head> links, canonical, OpenGraph, and Twitter tags;
@@ -66,8 +66,8 @@ ARCHIVE_DESCRIPTION = (
 )
 TAG_DESCRIPTION_TEMPLATE = 'All posts tagged "{tag}" on Jose Storopoli\'s blog.'
 
-# Token colors of Typst's built-in default raw highlight theme (pinned: 0.15.0)
-# mapped to Flexoki role classes defined in static/css/site.css.
+# Token colors of Typst's built-in default raw highlight theme (version pinned
+# in mise.toml) mapped to Flexoki role classes defined in static/css/site.css.
 TOKEN_CLASSES: dict[str, str] = {
     "#74747c": "tok-gray",  # comments
     "#d73948": "tok-red",  # keywords, operators
