@@ -5,6 +5,7 @@ author: Jose Storopoli
 description: Inside every non-Bayesian there is a Bayesian struggling to get out.
 tags: [math, probability]
 bib: true
+published: true
 ---
 
 ![Dennis Lindley](/images/lindley.jpg)

@@ -5,6 +5,7 @@ author: Jose Storopoli
 description: A letter to my son, filled with timeless wisdom and philosophical insights.
 tags: [philosophy]
 no-toc: true
+published: true
 ---
 
 ![Tiny Hands](/images/tiny-hands.jpeg)

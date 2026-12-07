@@ -4,6 +4,7 @@ date: 2024-11-03
 author: Jose Storopoli
 description: A deep dive into the `comptime` feature of the Zig programming language.
 tags: [programming]
+published: true
 ---
 
 I have been following the development of [Zig](https://ziglang.org/)

@@ -4,6 +4,7 @@ date: 2024-11-10
 author: Jose Storopoli
 description: Advice for those who want to marshall themselves and reach higher grounds.
 tags: [philosophy]
+published: true
 ---
 
 ![The Road Less Travelled](/images/road_less_travelled.jpg)

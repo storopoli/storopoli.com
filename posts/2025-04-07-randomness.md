@@ -5,6 +5,7 @@ author: Jose Storopoli
 description: How to make your own non-deterministic, but highly reliable, linear-time median algorithm in Haskell.
 tags: [math, probability]
 bib: true
+published: true
 ---
 
 ![Just sprinkle a little bit of randomness, and voilà!](/images/randomness-meme.jpg)

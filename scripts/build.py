@@ -4,11 +4,12 @@
 Stdlib-only build orchestrator replacing build.sh's jq/xargs/typst-eval
 pipeline, postprocess.py, and gen-feed.py:
 
-1. Incrementally converts Markdown bodies (posts + pages) to Typst markup via
-   Pandoc + scripts/body-filter.lua, caching outputs in .cache/bodies/ keyed on
-   the input file, Lua filter, and Pandoc version.
-2. Parses YAML frontmatter directly in Python (zero `typst eval` / `jq`
-   spawns), computes reading time, and writes .cache/posts.json.
+1. Parses YAML frontmatter directly in Python (zero `typst eval` / `jq`
+   spawns), filters to posts with `published: true` (default `false`),
+   computes reading time, and writes .cache/posts.json.
+2. Incrementally converts published Markdown bodies (posts + pages) to Typst
+   markup via Pandoc + scripts/body-filter.lua, caching outputs in
+   .cache/bodies/ keyed on the input file, Lua filter, and Pandoc version.
 3. Compiles posts, standalone pages, and listings in parallel via Typst
    HTML export, failing loudly on any unexpected Typst warning.
 4. Post-processes every HTML page in-process with html.parser:
@@ -1418,12 +1419,23 @@ def _run_parallel(jobs: int, fn: Any, items: list[Any]) -> list[Any]:
 # ---------------------------------------------------------------------------
 
 
-def collect_posts(post_paths: list[Path]) -> list[dict[str, Any]]:
-    """Parse all post frontmatters and return records sorted newest-first."""
+def collect_posts(
+    post_paths: list[Path], *, include_unpublished: bool = False
+) -> list[dict[str, Any]]:
+    """Parse all post frontmatters and return records sorted newest-first.
+
+    Posts without `published: true` (missing or `false`) are omitted unless
+    `include_unpublished=True`.
+    """
     posts: list[dict[str, Any]] = []
     for path in post_paths:
         slug = path.stem
         fm, body = parse_frontmatter(path.read_text(encoding="utf-8"), source=str(path))
+        raw_published = fm.get("published", False)
+        if not isinstance(raw_published, bool):
+            raise BuildError(
+                f"{path}: 'published' must be a boolean, got {type(raw_published).__name__}"
+            )
         title = fm.get("title")
         date = fm.get("date")
         if not title or not date:
@@ -1449,6 +1461,9 @@ def collect_posts(post_paths: list[Path]) -> list[dict[str, Any]]:
         else:
             raise BuildError(f"{path}: 'tags' must be a list, got {type(raw_tags).__name__}")
 
+        if not include_unpublished and not raw_published:
+            continue
+
         record: dict[str, Any] = {
             "slug": slug,
             "url": f"/posts/{slug}.html",
@@ -1458,6 +1473,7 @@ def collect_posts(post_paths: list[Path]) -> list[dict[str, Any]]:
             "description": fm.get("description"),
             "tags": tags,
             "reading_time": estimate_reading_time(body),
+            "published": raw_published,
         }
         if updated_str is not None:
             record["updated"] = updated_str
@@ -1619,9 +1635,16 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
 
         post_paths = sorted((root / "posts").glob("*.md"))
         page_paths = sorted((root / "pages").glob("*.md"))
-        all_md = post_paths + page_paths
 
-        # Prune stale cached bodies from deleted/renamed markdown files.
+        print("==> Collecting post metadata")
+        posts = collect_posts(post_paths)
+        pages = collect_pages(page_paths)
+
+        published_slugs = {post["slug"] for post in posts}
+        published_post_paths = [p for p in post_paths if p.stem in published_slugs]
+        all_md = published_post_paths + page_paths
+
+        # Prune stale cached bodies from deleted, renamed, or unpublished markdown files.
         valid_stems = {p.stem for p in all_md}
         for cached in cache_bodies.iterdir():
             if cached.suffix in (".typ", ".sha256") and cached.stem not in valid_stems:
@@ -1641,10 +1664,6 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
         hit_count = sum(1 for h in hits if h)
         if hit_count:
             print(f"    ({hit_count}/{len(all_md)} cached)")
-
-        print("==> Collecting post metadata")
-        posts = collect_posts(post_paths)
-        pages = collect_pages(page_paths)
 
         # Verify tag slugs are non-empty and collision-free.
         tag_slugs: dict[str, str] = {}
