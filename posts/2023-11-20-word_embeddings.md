@@ -3,7 +3,7 @@ title: Word embeddings
 date: 2023-11-19
 author: Jose Storopoli
 description: How to do machine learning with cosines.
-tags: [math, machine learning, julia]
+tags: [math, programming]
 ---
 
 ![Euclid of Alexandria](/images/euclid.jpg)
