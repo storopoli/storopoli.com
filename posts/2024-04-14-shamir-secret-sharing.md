@@ -4,6 +4,7 @@ date: 2024-04-14
 author: Jose Storopoli
 description: How to share secrets and do threshold cryptography.
 tags: [math, cryptography, bitcoin]
+published: false
 ---
 
 ![The Polynomial king and he can do anything!](/images/polynomial_king.webp)

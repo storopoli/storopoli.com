@@ -4,6 +4,7 @@ date: 2025-07-24
 author: Jose Storopoli
 description: How supply chain devastating attacks made me change my mind recently.
 tags: [programming, security]
+published: false
 ---
 
 ![Ulysses and the Sirens](/images/ulisses-and-the-sirens.jpg)

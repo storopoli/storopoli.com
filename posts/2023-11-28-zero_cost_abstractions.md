@@ -4,6 +4,7 @@ date: 2023-11-28
 author: Jose Storopoli
 description: Exploring the concept of zero-cost abstractions in programming languages.
 tags: [programming]
+published: true
 ---
 
 In programming language circles there's a recently trend of discussing a concept

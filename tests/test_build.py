@@ -382,7 +382,7 @@ def _validate_site_content(posts_dir: Path, pages_dir: Path, bib_path: Path) -> 
             for tag in tags:
                 if not isinstance(tag, str) or not build.slugify(tag):
                     errors.append(f"{path.name}: invalid tag {tag!r}")
-        for bool_key in ("bib", "no-toc"):
+        for bool_key in ("bib", "no-toc", "published"):
             if bool_key in fm and not isinstance(fm[bool_key], bool):
                 errors.append(f"{path.name}: '{bool_key}' must be a boolean")
         if "toc-depth" in fm and (
@@ -619,6 +619,7 @@ class FrontmatterParserTests(unittest.TestCase):
                 "description: A future essay.\n"
                 "tags: [gardening]\n"
                 "no-toc: true\n"
+                "published: true\n"
                 "---\n"
                 "Fresh content.\n",
                 encoding="utf-8",
@@ -743,15 +744,15 @@ class FrontmatterParserTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             posts_dir = Path(tmpdir)
             (posts_dir / "2025-01-01-alpha.md").write_text(
-                "---\ntitle: Alpha\ndate: 2025-01-01\ntags: [math]\n---\nAlpha body.\n",
+                "---\ntitle: Alpha\ndate: 2025-01-01\ntags: [math]\npublished: true\n---\nAlpha body.\n",
                 encoding="utf-8",
             )
             (posts_dir / "2025-01-01-beta.md").write_text(
-                "---\ntitle: Beta\ndate: 2025-01-01\ntags: [math]\n---\nBeta body.\n",
+                "---\ntitle: Beta\ndate: 2025-01-01\ntags: [math]\npublished: true\n---\nBeta body.\n",
                 encoding="utf-8",
             )
             (posts_dir / "2026-01-04-gamma.md").write_text(
-                "---\ntitle: Gamma\ndate: 2026-01-04\nupdated: 2026-11-25\ntags: [rust]\n---\nGamma body.\n",
+                "---\ntitle: Gamma\ndate: 2026-01-04\nupdated: 2026-11-25\ntags: [rust]\npublished: true\n---\nGamma body.\n",
                 encoding="utf-8",
             )
             synthetic = build.collect_posts(sorted(posts_dir.glob("*.md")))
@@ -765,6 +766,50 @@ class FrontmatterParserTests(unittest.TestCase):
         real_posts = build.collect_posts(sorted((REPO_ROOT / "posts").glob("*.md")))
         keys = [(p["date"], p["slug"]) for p in real_posts]
         self.assertEqual(keys, sorted(keys, reverse=True))
+        self.assertTrue(all(p["published"] is True for p in real_posts))
+
+    def test_collect_posts_filters_by_published_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            posts_dir = Path(tmpdir)
+            (posts_dir / "2026-01-01-published.md").write_text(
+                "---\ntitle: Published\ndate: 2026-01-01\ntags: [math]\npublished: true\n---\nBody.\n",
+                encoding="utf-8",
+            )
+            (posts_dir / "2026-01-02-explicit-draft.md").write_text(
+                "---\ntitle: Explicit Draft\ndate: 2026-01-02\ntags: [math]\npublished: false\n---\nBody.\n",
+                encoding="utf-8",
+            )
+            (posts_dir / "2026-01-03-default-draft.md").write_text(
+                "---\ntitle: Default Draft\ndate: 2026-01-03\ntags: [math]\n---\nBody.\n",
+                encoding="utf-8",
+            )
+
+            all_paths = sorted(posts_dir.glob("*.md"))
+            published = build.collect_posts(all_paths)
+            self.assertEqual([p["slug"] for p in published], ["2026-01-01-published"])
+            self.assertTrue(published[0]["published"])
+
+            everyone = build.collect_posts(all_paths, include_unpublished=True)
+            self.assertEqual(
+                [(p["slug"], p["published"]) for p in everyone],
+                [
+                    ("2026-01-03-default-draft", False),
+                    ("2026-01-02-explicit-draft", False),
+                    ("2026-01-01-published", True),
+                ],
+            )
+
+            for bad_val in ('"true"', "1", "null", ""):
+                with self.subTest(bad_val=bad_val):
+                    bad_path = posts_dir / "2026-01-04-bad-published.md"
+                    bad_path.write_text(
+                        f"---\ntitle: Bad\ndate: 2026-01-04\ntags: [math]\npublished: {bad_val}\n---\nBody.\n",
+                        encoding="utf-8",
+                    )
+                    with self.assertRaises(build.BuildError) as ctx:
+                        build.collect_posts([bad_path])
+                    self.assertIn("'published' must be a boolean", str(ctx.exception))
+                    bad_path.unlink()
 
 
 class CitationExtractionTests(unittest.TestCase):
@@ -1757,8 +1802,30 @@ class PipelineMechanicsTests(unittest.TestCase):
                 "updated: 2026-11-25\n"
                 "description: Alpha summary.\n"
                 "tags: [rust, web development]\n"
+                "published: true\n"
                 "---\n"
                 "Hello world from alpha.\n",
+                encoding="utf-8",
+            )
+            (root / "posts" / "2026-01-05-draft-explicit.md").write_text(
+                "---\n"
+                "title: Explicit Draft\n"
+                "date: 2026-01-05\n"
+                "description: Hidden draft.\n"
+                "tags: [draft-only]\n"
+                "published: false\n"
+                "---\n"
+                "Should not be published.\n",
+                encoding="utf-8",
+            )
+            (root / "posts" / "2026-01-06-draft-implicit.md").write_text(
+                "---\n"
+                "title: Implicit Draft\n"
+                "date: 2026-01-06\n"
+                "description: Hidden by default.\n"
+                "tags: [implicit-only]\n"
+                "---\n"
+                "Should also not be published.\n",
                 encoding="utf-8",
             )
             (root / "pages" / "about.md").write_text(
@@ -1805,17 +1872,46 @@ class PipelineMechanicsTests(unittest.TestCase):
             self.assertTrue((out_dir / "about.html").is_file())
             self.assertTrue((out_dir / "404.html").is_file())
             self.assertTrue((out_dir / "posts" / "2026-01-04-alpha.html").is_file())
+            self.assertFalse((out_dir / "posts" / "2026-01-05-draft-explicit.html").exists())
+            self.assertFalse((out_dir / "posts" / "2026-01-06-draft-implicit.html").exists())
             self.assertTrue((out_dir / "tags" / "rust.html").is_file())
             self.assertTrue((out_dir / "tags" / "web-development.html").is_file())
+            self.assertFalse((out_dir / "tags" / "draft-only.html").exists())
+            self.assertFalse((out_dir / "tags" / "implicit-only.html").exists())
             self.assertTrue((out_dir / "atom.xml").is_file())
             self.assertTrue((out_dir / "atom.xsl").is_file())
             self.assertTrue((out_dir / "sitemap.xml").is_file())
+            atom_text = (out_dir / "atom.xml").read_text(encoding="utf-8")
+            sitemap_text = (out_dir / "sitemap.xml").read_text(encoding="utf-8")
+            posts_json_text = (root / ".cache" / "posts.json").read_text(encoding="utf-8")
+            for hidden_slug in ("2026-01-05-draft-explicit", "2026-01-06-draft-implicit"):
+                self.assertNotIn(hidden_slug, atom_text)
+                self.assertNotIn(hidden_slug, sitemap_text)
+                self.assertNotIn(hidden_slug, posts_json_text)
             # Fingerprinted CSS copy exists
             css_copies = list((out_dir / "css").glob("site.*.css"))
             self.assertEqual(len(css_copies), 1)
             # 404 has noindex and is absent from sitemap.xml
             self.assertIn('name="robots" content="noindex"', (out_dir / "404.html").read_text(encoding="utf-8"))
-            self.assertNotIn("404.html", (out_dir / "sitemap.xml").read_text(encoding="utf-8"))
+            self.assertNotIn("404.html", sitemap_text)
+            # Flipping a published post to false removes it from _site and prunes its cached body
+            (root / "posts" / "2026-01-04-alpha.md").write_text(
+                "---\n"
+                "title: Alpha Post\n"
+                "date: 2026-01-04\n"
+                "description: Alpha summary.\n"
+                "tags: [rust]\n"
+                "published: false\n"
+                "---\n"
+                "Now hidden.\n",
+                encoding="utf-8",
+            )
+            with mock.patch.object(build.subprocess, "run", side_effect=fake_run):
+                build.build_site(root=root, jobs=2, clean=False)
+            self.assertFalse((out_dir / "posts" / "2026-01-04-alpha.html").exists())
+            self.assertFalse((root / ".cache" / "bodies" / "2026-01-04-alpha.typ").exists())
+            self.assertNotIn("2026-01-04-alpha", (out_dir / "atom.xml").read_text(encoding="utf-8"))
+            self.assertNotIn("2026-01-04-alpha", (out_dir / "sitemap.xml").read_text(encoding="utf-8"))
             # No leftover staging directories
             self.assertEqual(list(root.glob("_site.tmp.*")), [])
 

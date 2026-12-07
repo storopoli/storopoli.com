@@ -4,6 +4,7 @@ date: 2024-03-23
 author: Jose Storopoli
 description: A simple no-bullshit dead man's switch in Rust.
 tags: [rust, nix, privacy]
+published: false
 ---
 
 ![Sherlock Holmes fights Moriarty at the Reichenbach Falls](/images/the_final_problem.png)

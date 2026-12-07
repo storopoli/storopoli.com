@@ -5,6 +5,7 @@ updated: 2026-11-25
 author: Jose Storopoli
 description: Hardware-backed secp256r1 signatures from your YubiKey, verified natively in the EVM.
 tags: [ethereum, security, cryptography]
+published: false
 ---
 
 ![Legacy Hardware Wallet Signing stuff is so hot right now](/images/legacy-hw-signing.jpg)

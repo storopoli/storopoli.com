@@ -4,6 +4,7 @@ date: 2024-02-05
 author: Jose Storopoli
 description: Don't roll your crypto but KNOW your crypto instead.
 tags: [cryptography, bitcoin]
+published: false
 ---
 
 ![Euclid](/images/euclid.jpg)

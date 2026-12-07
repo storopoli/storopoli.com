@@ -4,6 +4,7 @@ date: 2024-06-22
 author: Jose Storopoli
 description: How Von Neumann single-handedly revolutionized mathematics, quantum mechanics, and computing.
 tags: [math]
+published: true
 ---
 
 ![Von Neumann's wartime Los Alamos ID badge photo](/images/von_neumann.jpg)

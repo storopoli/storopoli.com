@@ -109,6 +109,8 @@ You can control this behavior using metadata in your post's front matter:
 ```yaml
 ---
 title: "My Post"
+# Publish this post in the rendered site (default: false)
+published: true
 # Disable ToC for this post
 no-toc: true
 # Set ToC depth (default: 3 levels)
