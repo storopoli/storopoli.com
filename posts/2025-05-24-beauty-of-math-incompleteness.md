@@ -3,7 +3,7 @@ title: The beauty of math's incompleteness or how self-references can beautifull
 date: 2025-05-24
 author: Jose Storopoli
 description: How I've fell in love with Math.
-tags: [math, agda]
+tags: [math]
 ---
 
 ![A curious mathematician seeing a blackhole of self-referential paradoxes.](/images/self-referential-blackhole.png)
