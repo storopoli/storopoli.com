@@ -79,7 +79,7 @@
 #let years = posts.map(p => date-iso(p.date).slice(0, 4)).dedup().sorted().rev()
 
 #let description = if kind == "index" {
-  "Personal website and blog of Jose Storopoli, PhD — cryptography, mathematics, security engineering, Rust, and distributed systems."
+  "Personal website and blog of Jose Storopoli, PhD."
 } else if kind == "tag" {
   "All posts tagged \"" + tag + "\" on Jose Storopoli's blog."
 } else {
@@ -96,7 +96,7 @@
       html.elem(
         "p",
         attrs: (class: "lede"),
-        "Welcome! Essays and notes on mathematics, programming, cryptography, and whatever else catches my curiosity.",
+        "Welcome! Essays and notes on mathematics, probability, programming, philosophy, and whatever else catches my curiosity.",
       )
       html.elem("p", attrs: (class: "sub"), {
         html.elem("a", attrs: (href: "/about.html"), "about →")
