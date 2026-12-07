@@ -3,7 +3,7 @@ title: A letter to my son
 date: 2025-08-09
 author: Jose Storopoli
 description: A letter to my son, filled with timeless wisdom and philosophical insights.
-tags: [philosophy, parenting]
+tags: [philosophy]
 no-toc: true
 ---
 
