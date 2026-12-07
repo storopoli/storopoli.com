@@ -274,50 +274,48 @@ randomizedMedian :: (Ord a) => [a] -> Int -> Maybe a
 randomizedMedian [] _ = Nothing
 randomizedMedian xs seed =
   let n = length xs
+      halfN = n `div` 2
+      n34 = fromIntegral n ** (3 / 4) :: Double
       arr = listArray (0, n - 1) xs
 
       -- Step 1: Sample n^(3/4) elements with replacement
-      sampleSize = ceiling (fromIntegral n ** (3 / 4))
+      sampleSize = ceiling n34
       gen = mkStdGen seed
       indices = take sampleSize $ randomRs (0, n - 1) gen
 
       -- Step 2: Sort the sample
       sample = sort [arr ! i | i <- indices]
-      sampleArr = listArray (0, length sample - 1) sample
+      sampleArr = listArray (0, sampleSize - 1) sample
 
-      -- Step 3: Find d (the lower bound element)
-      dIndex = floor (fromIntegral n ** (3 / 4) / 2 - sqrt (fromIntegral n))
-      d =
-        if dIndex >= 0 && dIndex < length sample
-          then sampleArr ! dIndex
-          else error "Invalid d index"
+      -- Step 3: Find 0-based index for d (the lower bound element)
+      dIndex = floor (n34 / 2 - sqrt (fromIntegral n)) - 1
 
-      -- Step 4: Find u (the upper bound element)
-      uIndex = floor (fromIntegral n ** (3 / 4) / 2 + sqrt (fromIntegral n))
-      u =
-        if uIndex >= 0 && uIndex < length sample
-          then sampleArr ! uIndex
-          else error "Invalid u index"
+      -- Step 4: Find 0-based index for u (the upper bound element)
+      uIndex = ceiling (n34 / 2 + sqrt (fromIntegral n)) - 1
+   in if dIndex < 0 || uIndex >= sampleSize || dIndex >= uIndex
+        -- Small inputs (n <= 30): bracket falls outside the sample, so sort directly
+        then Just (sort xs !! halfN)
+        else
+          let d = sampleArr ! dIndex
+              u = sampleArr ! uIndex
 
-      -- Step 5: Compute set C and counts
-      ld = length $ filter (< d) xs
-      lu = length $ filter (> u) xs
-      c = sort $ filter (\x -> d <= x && x <= u) xs
-
-      -- Step 6 & 7: Check failure conditions
-      halfN = n `div` 2
-   in ( if ((ld > halfN || lu > halfN) || (length c > 4 * sampleSize)) || null c
-          then Nothing
-          else
-            ( let targetIndex = halfN - ld
-               in if targetIndex >= 0 && targetIndex < length c
-                    then
-                      -- Step 8: Output the median
-                      Just (c !! targetIndex)
-                    else
-                      Nothing
-            )
-      )
+              -- Step 5: Compute set C and counts
+              ld = length $ filter (< d) xs
+              lu = length $ filter (> u) xs
+              c = filter (\x -> d <= x && x <= u) xs
+              cLen = length c
+           in -- Step 6 & 7: Check failure conditions before sorting C
+              if ld > halfN || lu > halfN || cLen > 4 * sampleSize || cLen == 0
+                then Nothing
+                else
+                  let sortedC = sort c
+                      targetIndex = halfN - ld
+                   in if targetIndex >= 0 && targetIndex < cLen
+                        then
+                          -- Step 8: Output the median
+                          Just (sortedC !! targetIndex)
+                        else
+                          Nothing
 ```
 
 I've added comments to the code with respect to the algorithm steps.
@@ -342,9 +340,12 @@ Then, we take the first `n^(3/4)` elements from the list.
 Next, we sort the sample and convert it to an array.
 
 Next, we find the lower and upper bounds of the sample.
-We do this by finding the index of the element at position `n^(3/4)/2 - sqrt(n)`
-and `n^(3/4)/2 + sqrt(n)` in the sorted sample.
-We then take the element at these indices as the lower and upper bounds.
+We do this by computing the 0-based indices for the
+`floor(n^(3/4)/2 - sqrt(n))`-th and `ceiling(n^(3/4)/2 + sqrt(n))`-th elements
+in the sorted sample (subtracting `1` from the textbook's 1-based positions).
+For small inputs ($n <= 30$), this asymptotic bracket falls outside the sample,
+so we fall back directly to sorting the list;
+otherwise, we take the elements at these indices as the lower and upper bounds.
 
 Then, we compute the set $C$ and the counts $ell_d$ and $ell_u$.
 We do this by filtering the list with the lower and upper bounds.
@@ -383,6 +384,21 @@ Speedup factor: 17.26x
 The randomized median algorithm for the case of $n = 10","000","001$
 is at least **17x faster** than the exact median calculation.
 That is an **order of magnitude improvement** over the deterministic median algorithm.
+
+> **Note**: The inline list implementation above is intentionally kept simple and didactic
+> so it closely tracks Algorithm 3.1.
+> The companion repository [`storopoli/randomized-median`](https://github.com/storopoli/randomized-median)
+> is published on Hackage as [`randomized-median`](https://hackage.haskell.org/package/randomized-median)
+> (`Statistics.Median.Randomized`), providing a production implementation
+> over generic and unboxed vectors (`Data.Vector.Generic` / `Data.Vector.Unboxed`)
+> with single-pass branchless scanning, $O(n^(3/4))$ auxiliary space (zero copy of the input),
+> duplicate-safe boundary counting (`< d`, `== d`, interior `(d, u)`, `== u`),
+> in-place introselect, overflow-safe even-length `*Mean` variants,
+> and automatic-retry `lasVegasMedian*` variants.
+> In Criterion benchmarks on $n = 10","000","001$ shuffled unboxed `Double`s (GHC 9.10.3),
+> `randomizedMedian` runs in about 37.3 ms — compared to 85.2 ms for `Intro.select`
+> and 1.19 s for `Intro.sort` from `vector-algorithms` — roughly 29x faster than
+> the didactic list version (1.10 s) and 507x faster than the didactic list sort (18.91 s).
 
 ## Conclusion
 
