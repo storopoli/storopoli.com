@@ -388,7 +388,8 @@ That is an **order of magnitude improvement** over the deterministic median algo
 > **Note**: The inline list implementation above is intentionally kept simple and didactic
 > so it closely tracks Algorithm 3.1.
 > The companion repository [`storopoli/randomized-median`](https://github.com/storopoli/randomized-median)
-> (`Statistics.Median.Randomized`) now provides a production, Hackage-ready implementation
+> is published on Hackage as [`randomized-median`](https://hackage.haskell.org/package/randomized-median)
+> (`Statistics.Median.Randomized`), providing a production implementation
 > over generic and unboxed vectors (`Data.Vector.Generic` / `Data.Vector.Unboxed`)
 > with single-pass branchless scanning, $O(n^(3/4))$ auxiliary space (zero copy of the input),
 > duplicate-safe boundary counting (`< d`, `== d`, interior `(d, u)`, `== u`),
