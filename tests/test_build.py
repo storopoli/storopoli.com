@@ -14,6 +14,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -95,6 +96,23 @@ _BIB_ENTRY_RE = re.compile(
     r"^[ \t]*@(?!comment\b|preamble\b|string\b)[A-Za-z][A-Za-z0-9_-]*[ \t]*[{(]\s*([^,\s{}()]+)\s*,",
     re.MULTILINE | re.IGNORECASE,
 )
+_INLINE_CODE_OR_COMMENT_RE = re.compile(
+    r"<!--.*?-->|(?<!`)(`+)(?!`)(?:(?!\n\n)(?!\1).)+?(?<!`)\1(?!`)",
+    re.DOTALL,
+)
+_LOCAL_IMAGE_MD_TARGET_RE = re.compile(
+    r"!?\[[^\]]*\]\(\s*<?(/images/[^\s)\"'<>?#]+|/pp\.jpg)(?:[?#][^\s)\"'<>]*)?>?"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)"
+)
+_LOCAL_IMAGE_REF_DEF_RE = re.compile(
+    r"(?m)^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*<?(/images/[^\s<>?#]+|/pp\.jpg)(?:[?#][^\s<>]*)?>?"
+)
+_LOCAL_IMAGE_HTML_SRC_RE = re.compile(
+    r"<img\b[^>]*\bsrc\s*=\s*(?:\"(/images/[^\"?#]+|/pp\.jpg)(?:[?#][^\"]*)?\""
+    r"|'(/images/[^'?#]+|/pp\.jpg)(?:[?#][^']*)?')",
+    re.IGNORECASE,
+)
+_LOCAL_IMAGE_EXTRA_RE = re.compile(r"(/images/[^\s)\"'<>?#]+)")
 
 
 def _advance_col(col: int, text: str) -> int:
@@ -340,6 +358,61 @@ def _extract_citation_keys(markdown_body: str) -> set[str]:
     for match in _CITE_NARRATIVE_KEY_RE.finditer(stripped):
         keys.add(match.group(1) or match.group(2))
     return keys
+
+
+def _extract_local_image_refs(markdown_body: str) -> set[str]:
+    """Return referenced local static image paths (`/images/...` or `/pp.jpg`) outside code/comments."""
+    stripped = _strip_code_blocks(markdown_body)
+    stripped = _INLINE_CODE_OR_COMMENT_RE.sub(" ", stripped)
+    refs: set[str] = set()
+    for match in _LOCAL_IMAGE_MD_TARGET_RE.finditer(stripped):
+        refs.add(unquote(match.group(1)))
+    for match in _LOCAL_IMAGE_REF_DEF_RE.finditer(stripped):
+        refs.add(unquote(match.group(1)))
+    for match in _LOCAL_IMAGE_HTML_SRC_RE.finditer(stripped):
+        refs.add(unquote(match.group(1) or match.group(2)))
+    return refs
+
+
+def _validate_static_images(
+    posts_dir: Path,
+    pages_dir: Path,
+    static_dir: Path,
+    extra_paths: list[Path] | None = None,
+) -> list[str]:
+    """Verify every file in `static/images/` is referenced and every local image ref exists."""
+    errors: list[str] = []
+    images_dir = static_dir / "images"
+    disk_images: set[str] = set()
+    if images_dir.is_dir():
+        for img_path in sorted(images_dir.rglob("*")):
+            if img_path.is_file():
+                disk_images.add("/" + img_path.relative_to(static_dir).as_posix())
+
+    referenced: set[str] = set()
+    for path in sorted(posts_dir.glob("*.md")) + sorted(pages_dir.glob("*.md")):
+        _, body = build.parse_frontmatter(path.read_text(encoding="utf-8"), str(path))
+        for ref in sorted(_extract_local_image_refs(body)):
+            referenced.add(ref)
+            target = static_dir / ref.lstrip("/")
+            if not target.is_file():
+                errors.append(
+                    f"{path.name}: references missing static image '{ref}' "
+                    f"(expected static{ref})"
+                )
+
+    for extra in extra_paths or []:
+        if extra.is_file():
+            for match in _LOCAL_IMAGE_EXTRA_RE.finditer(extra.read_text(encoding="utf-8")):
+                referenced.add(unquote(match.group(1)))
+
+    unused = sorted(disk_images - referenced)
+    if unused:
+        errors.append(
+            "static/images/ has unreferenced files — remove them or reference them in a post/page: "
+            + ", ".join(f"static{p}" for p in unused)
+        )
+    return errors
 
 
 def _validate_site_content(posts_dir: Path, pages_dir: Path, bib_path: Path) -> list[str]:
@@ -594,6 +667,18 @@ class FrontmatterParserTests(unittest.TestCase):
             REPO_ROOT / "posts",
             REPO_ROOT / "pages",
             REPO_ROOT / "bib" / "bibliography.bib",
+        )
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_static_images_referenced_and_valid(self) -> None:
+        extra_paths = sorted((REPO_ROOT / "lib").glob("*.typ")) + sorted(
+            (REPO_ROOT / "static" / "css").glob("*.css")
+        )
+        errors = _validate_static_images(
+            REPO_ROOT / "posts",
+            REPO_ROOT / "pages",
+            REPO_ROOT / "static",
+            extra_paths=extra_paths,
         )
         self.assertEqual(errors, [], "\n".join(errors))
 
@@ -1249,6 +1334,73 @@ class CitationExtractionTests(unittest.TestCase):
 
             errors = _validate_site_content(posts_dir, pages_dir, bib_path)
             self.assertEqual(errors, [], "\n".join(errors))
+
+
+class StaticImageHygieneTests(unittest.TestCase):
+    def test_accepts_referenced_images_including_unpublished_posts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            posts_dir = tmp / "posts"
+            pages_dir = tmp / "pages"
+            static_dir = tmp / "static"
+            (static_dir / "images" / "sub").mkdir(parents=True)
+            posts_dir.mkdir()
+            pages_dir.mkdir()
+
+            (static_dir / "pp.jpg").write_bytes(b"jpg")
+            (static_dir / "images" / "hero.png").write_bytes(b"png")
+            (static_dir / "images" / "sub" / "diagram.svg").write_text("<svg/>", encoding="utf-8")
+
+            (pages_dir / "about.md").write_text(
+                '---\ntitle: About\ndescription: About.\n---\n<img src="/pp.jpg" alt="Me" />\n',
+                encoding="utf-8",
+            )
+            (posts_dir / "2026-01-01-pub.md").write_text(
+                "---\ntitle: Pub\ndate: 2026-01-01\ntags: [t]\npublished: true\n---\n"
+                "[![Hero](/images/hero.png)](https://example.com)\n",
+                encoding="utf-8",
+            )
+            (posts_dir / "2026-01-02-draft.md").write_text(
+                "---\ntitle: Draft\ndate: 2026-01-02\ntags: [t]\npublished: false\n---\n"
+                "![Diagram](/images/sub/diagram.svg)\n",
+                encoding="utf-8",
+            )
+
+            errors = _validate_static_images(posts_dir, pages_dir, static_dir)
+            self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_catches_unreferenced_and_missing_images_ignoring_code_and_comments(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            posts_dir = tmp / "posts"
+            pages_dir = tmp / "pages"
+            static_dir = tmp / "static"
+            (static_dir / "images").mkdir(parents=True)
+            posts_dir.mkdir()
+            pages_dir.mkdir()
+
+            (static_dir / "images" / "orphan.png").write_bytes(b"png")
+            (static_dir / "images" / "commented-only.png").write_bytes(b"png")
+
+            (posts_dir / "2026-01-01-draft.md").write_text(
+                "---\ntitle: Draft\ndate: 2026-01-01\ntags: [t]\npublished: false\n---\n"
+                "![Missing](/images/missing.svg)\n"
+                "<!-- ![Commented](/images/commented-only.png) -->\n"
+                "Inline `![Example](/images/code-only.png)`\n"
+                "```md\n"
+                "![Fence](/images/fence-only.png)\n"
+                "```\n",
+                encoding="utf-8",
+            )
+
+            errors = _validate_static_images(posts_dir, pages_dir, static_dir)
+            joined = "\n".join(errors)
+            self.assertIn("2026-01-01-draft.md", joined)
+            self.assertIn("/images/missing.svg", joined)
+            self.assertIn("static/images/orphan.png", joined)
+            self.assertIn("static/images/commented-only.png", joined)
+            self.assertNotIn("code-only.png", joined)
+            self.assertNotIn("fence-only.png", joined)
 
 
 SAMPLE_TYPST_POST_HTML = """<!DOCTYPE html>
