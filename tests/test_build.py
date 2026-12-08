@@ -1992,6 +1992,7 @@ class PipelineMechanicsTests(unittest.TestCase):
 
             (root / "static" / "css" / "site.css").write_text("body { color: #100f0f; }\n", encoding="utf-8")
             shutil.copyfile(REPO_ROOT / "static" / "atom.xsl", root / "static" / "atom.xsl")
+            shutil.copyfile(REPO_ROOT / "static" / "favicon.ico", root / "static" / "favicon.ico")
             shutil.copyfile(REPO_ROOT / "static" / "robots.txt", root / "static" / "robots.txt")
             (root / "scripts" / "body-filter.lua").write_text("-- stub\n", encoding="utf-8")
             for typ in ("post.typ", "page.typ", "listing.typ"):
@@ -2110,9 +2111,16 @@ class PipelineMechanicsTests(unittest.TestCase):
             self.assertFalse((out_dir / "tags" / "draft-only.html").exists())
             self.assertFalse((out_dir / "tags" / "implicit-only.html").exists())
             self.assertTrue((out_dir / "atom.xml").is_file())
+            self.assertTrue((out_dir / "index.xml").is_file())
+            self.assertEqual(
+                (out_dir / "index.xml").read_bytes(),
+                (out_dir / "atom.xml").read_bytes(),
+            )
             self.assertTrue((out_dir / "atom.xsl").is_file())
+            self.assertTrue((out_dir / "favicon.ico").is_file())
             self.assertTrue((out_dir / "sitemap.xml").is_file())
             atom_text = (out_dir / "atom.xml").read_text(encoding="utf-8")
+            self.assertIn('<link href="https://storopoli.com/atom.xml" rel="self"/>', atom_text)
             sitemap_text = (out_dir / "sitemap.xml").read_text(encoding="utf-8")
             posts_json_text = (root / ".cache" / "posts.json").read_text(encoding="utf-8")
             for hidden_slug in ("2026-01-05-draft-explicit", "2026-01-06-draft-implicit"):

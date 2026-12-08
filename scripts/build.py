@@ -1804,9 +1804,11 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
                 + "\n".join(bad_html)
             )
 
-        print("==> Generating atom.xml and sitemap.xml")
+        print("==> Generating atom.xml, index.xml, and sitemap.xml")
         atom_xml = generate_atom_feed(posts, staging)
         (staging / "atom.xml").write_text(atom_xml, encoding="utf-8")
+        # Mirror atom.xml at /index.xml for feed readers (e.g. Reeder) that poll it.
+        (staging / "index.xml").write_text(atom_xml, encoding="utf-8")
 
         sitemap_xml = generate_sitemap(posts, pages)
         (staging / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
