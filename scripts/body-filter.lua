@@ -104,7 +104,105 @@ local function reject_raw(el, kind)
   os.exit(1)
 end
 
+local function reject_non_html_block(el)
+  if el.format ~= 'html' then
+    reject_raw(el, 'block')
+  end
+  return nil
+end
+
+local function reject_non_html_inline(el)
+  if el.format ~= 'html' then
+    reject_raw(el, 'inline')
+  end
+  return nil
+end
+
+local function trim(s)
+  return (s:gsub('^%s+', ''):gsub('%s+$', ''))
+end
+
+local function is_raw_html(el, pattern)
+  return el ~= nil and el.t == 'RawBlock' and el.format == 'html'
+    and trim(el.text):match(pattern) ~= nil
+end
+
+-- Convert paired HTML <details>/<summary>...</details> blocks into calls to
+-- the template's #collapsible(summary, open: ...)[body] helper so inner
+-- Markdown blocks (code, math, images, prose) keep full Pandoc + Typst support.
+local function handle_details_blocks(blocks)
+  local out = {}
+  local i = 1
+  local n = #blocks
+  while i <= n do
+    local blk = blocks[i]
+    if is_raw_html(blk, '^<details%s*>$') or is_raw_html(blk, '^<details%s+open%s*>$') then
+      local is_open = trim(blk.text):match('^<details%s+open%s*>$') ~= nil
+      local j = i + 1
+      local summary_typst = nil
+      if j <= n and is_raw_html(blocks[j], '^<summary>(.-)</summary>$') then
+        local raw_sum = trim(blocks[j].text):match('^<summary>(.-)</summary>$')
+        summary_typst = typst_str(raw_sum)
+        j = j + 1
+      elseif j + 2 <= n
+        and is_raw_html(blocks[j], '^<summary%s*>$')
+        and (blocks[j + 1].t == 'Plain' or blocks[j + 1].t == 'Para')
+        and is_raw_html(blocks[j + 2], '^</summary%s*>$') then
+        summary_typst = '[' .. caption_to_typst(blocks[j + 1].content) .. ']'
+        j = j + 3
+      else
+        io.stderr:write('body-filter.lua: <details> must be immediately followed by <summary>...</summary>\n')
+        os.exit(1)
+      end
+
+      -- Find matching </details>, tracking nested <details> depth.
+      local depth = 1
+      local k = j
+      while k <= n and depth > 0 do
+        if is_raw_html(blocks[k], '^<details%s*>$') or is_raw_html(blocks[k], '^<details%s+open%s*>$') then
+          depth = depth + 1
+        elseif is_raw_html(blocks[k], '^</details%s*>$') then
+          depth = depth - 1
+          if depth == 0 then
+            break
+          end
+        end
+        k = k + 1
+      end
+      if depth ~= 0 then
+        io.stderr:write('body-filter.lua: unclosed <details> block\n')
+        os.exit(1)
+      end
+
+      local inner = {}
+      for m = j, k - 1 do
+        table.insert(inner, blocks[m])
+      end
+      inner = handle_details_blocks(inner)
+
+      local opener = '#collapsible(' .. summary_typst
+      if is_open then
+        opener = opener .. ', open: true'
+      end
+      opener = opener .. ')['
+      table.insert(out, pandoc.RawBlock('typst', opener))
+      for _, inner_blk in ipairs(inner) do
+        table.insert(out, inner_blk)
+      end
+      table.insert(out, pandoc.RawBlock('typst', ']'))
+      i = k + 1
+    else
+      table.insert(out, blk)
+      i = i + 1
+    end
+  end
+  return out
+end
+
 local function handle_raw_block(el)
+  if el.format == 'typst' then
+    return nil
+  end
   if el.format ~= 'html' then
     reject_raw(el, 'block')
   end
@@ -118,6 +216,9 @@ local function handle_raw_block(el)
 end
 
 local function handle_raw_inline(el)
+  if el.format == 'typst' then
+    return nil
+  end
   if el.format ~= 'html' then
     reject_raw(el, 'inline')
   end
@@ -168,14 +269,24 @@ local function unwrap_figure(el)
 end
 
 -- Run as explicit ordered passes:
--- 1. Validate/convert raw HTML & reject any raw Typst before later passes
---    emit RawBlock/RawInline('typst', ...).
--- 2. Convert linked images (Link wrapping a single Image) before Image or
+-- 1. Reject any non-HTML raw blocks/inlines (including raw Typst) before
+--    later passes emit RawBlock/RawInline('typst', ...).
+-- 2. Pair <details>/<summary>...</details> HTML blocks into #collapsible(...)
+--    while keeping inner Markdown blocks intact for later passes.
+-- 3. Validate/convert remaining raw HTML blocks/inlines.
+-- 4. Convert linked images (Link wrapping a single Image) before Image or
 --    Math run, so img.caption still holds raw Math AST nodes.
--- 3. Convert remaining Image nodes before Math runs, for the same reason.
--- 4. Convert remaining Math nodes and unwrap Figure/Para/Plain containers
+-- 5. Convert remaining Image nodes before Math runs, for the same reason.
+-- 6. Convert remaining Math nodes and unwrap Figure/Para/Plain containers
 --    around standalone #md-img(...) calls into top-level blocks.
 return {
+  {
+    RawBlock = reject_non_html_block,
+    RawInline = reject_non_html_inline,
+  },
+  {
+    Blocks = handle_details_blocks,
+  },
   {
     RawBlock = handle_raw_block,
     RawInline = handle_raw_inline,
