@@ -72,11 +72,20 @@ jobs:
           args: --offline --root-dir "${{ github.workspace }}/_site" --no-progress "_site"
           fail: true
 
+      - name: Check .well-known is in the build output
+        run: |
+          if ! test -f _site/.well-known/security.txt; then
+            echo "::error::_site/.well-known/security.txt is missing from the build output"
+            exit 1
+          fi
+
       - name: Upload static files as artifact
         id: deployment
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site/
+          # Off by default, which drops .well-known/ from the deployed site.
+          include-hidden-files: true
 
   deploy:
     permissions:
