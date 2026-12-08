@@ -1323,7 +1323,6 @@ class HtmlPostprocessorTests(unittest.TestCase):
             SAMPLE_TYPST_POST_HTML, "/css/site.deadbeef.css", meta, image_manifest
         )
 
-        # Head tags injected without duplicating <meta name="description">
         self.assertEqual(out.count('name="description"'), 1)
         self.assertIn('<link rel="stylesheet" href="/css/site.deadbeef.css">', out)
         self.assertIn('<link rel="canonical" href="https://storopoli.com/posts/sample.html">', out)
@@ -1338,7 +1337,6 @@ class HtmlPostprocessorTests(unittest.TestCase):
         self.assertIn('<meta name="twitter:title" content="Sample Post">', out)
         self.assertIn('<meta name="twitter:description" content="Sample description.">', out)
 
-        # Endnotes relocated inside <article>, before <nav class="post-nav"> and <footer>
         endnotes_pos = out.index('<section role="doc-endnotes">')
         article_close_pos = out.index("</article>")
         nav_pos = out.index('<nav class="post-nav"')
@@ -1347,19 +1345,15 @@ class HtmlPostprocessorTests(unittest.TestCase):
         self.assertLess(article_close_pos, nav_pos)
         self.assertLess(nav_pos, footer_pos)
 
-        # Block math wrapped; inline math untouched
         self.assertIn('<div class="math-block"><math display="block">', out)
         self.assertIn("</math></div>", out)
         self.assertIn("Inline math: <math><mi>x</mi></math>.", out)
 
-        # Syntax highlight tokens mapped (including inside endnotes) without tripping on code text
         self.assertIn('<span class="tok-red">let</span>', out)
         self.assertIn('<span class="tok-blue">html</span>', out)
         self.assertIn('<span class="tok-green">"&lt;a href=', out)
         self.assertIn('<span class="tok-gray">// comment</span>', out)
 
-        # Language-tagged <pre><code data-lang="..."> wrapped in .code-block + .code-lang;
-        # untagged <pre><code> left unwrapped.
         self.assertIn(
             '<div class="code-block"><div class="code-lang">rust</div><pre><code data-lang="rust">',
             out,
@@ -1368,14 +1362,12 @@ class HtmlPostprocessorTests(unittest.TestCase):
         self.assertIn("<pre><code>plain block without lang</code></pre>", out)
         self.assertEqual(out.count('class="code-block"'), 1)
 
-        # Tables inside <main> wrapped in .table-wrap
         self.assertIn(
             '<div class="table-wrap"><table><thead><tr><th><math><mi>b</mi></math></th>',
             out,
         )
         self.assertIn("</tbody></table></div>", out)
 
-        # Section anchors injected on h2-h4 with id, NOT on h2 without id or h5
         self.assertIn(
             '<h2 id="intro">Intro<a class="heading-anchor" href="#intro" '
             'aria-label="Link to this section">#</a></h2>',
@@ -1394,8 +1386,6 @@ class HtmlPostprocessorTests(unittest.TestCase):
         self.assertIn("<h2>No ID heading</h2>", out)
         self.assertIn('<h5 id="eyebrow">Eyebrow</h5>', out)
 
-        # Image enhancement: first image gets fetchpriority="high" (no loading="lazy")
-        # and WebP <picture> wrapper; second keeps loading="lazy" and gets dimensions.
         self.assertIn(
             '<picture><source srcset="/images/demo.webp" type="image/webp">'
             '<img src="/images/demo.png" alt="Demo" fetchpriority="high" '
@@ -1473,7 +1463,6 @@ class HtmlPostprocessorTests(unittest.TestCase):
         self.assertIn('<pre><code data-lang="   ">blank lang</code></pre>', out)
         self.assertIn("<pre>raw pre text</pre>", out)
         self.assertEqual(out.count('class="code-block"'), 1)
-        # Nested table must only be wrapped once on the outermost <table>
         self.assertEqual(out.count('class="table-wrap"'), 1)
         self.assertIn(
             '<div class="table-wrap"><table><tbody><tr><td><table><tr><td>nested</td></tr></table></td></tr></tbody></table></div>',
@@ -1592,13 +1581,11 @@ class AtomFeedAndSitemapTests(unittest.TestCase):
 
         content = first.findtext("atom:content", namespaces=ATOM_NS)
         assert content is not None
-        # Chrome stripped
         self.assertNotIn("<h1>", content)
         self.assertNotIn("post-meta", content)
         self.assertNotIn("table-of-contents", content)
         self.assertNotIn("post-nav", content)
         self.assertNotIn("heading-anchor", content)
-        # Real links/images absolutized; <picture>/<source> unwrapped for feed readers
         self.assertNotIn("<picture", content)
         self.assertNotIn("<source", content)
         self.assertIn('href="https://storopoli.com/posts/other.html"', content)
@@ -1608,19 +1595,16 @@ class AtomFeedAndSitemapTests(unittest.TestCase):
         # Code block text containing href="/do-not-rewrite" MUST NOT be rewritten!
         self.assertIn('href="/do-not-rewrite"', content)
         self.assertNotIn("https://storopoli.com/do-not-rewrite", content)
-        # Inline Flexoki WCAG AA light-mode colors applied to syntax highlight spans
         self.assertIn('<span style="color: #af3029">let</span>', content)
         self.assertIn('<span style="color: #205ea6">html</span>', content)
         self.assertIn('<span style="color: #575653">// comment</span>', content)
         self.assertNotIn("tok-red", content)
-        # Layout wrappers (.code-block, .code-lang, .table-wrap) stripped/unwrapped cleanly
         self.assertNotIn("code-block", content)
         self.assertNotIn("code-lang", content)
         self.assertNotIn("table-wrap", content)
         self.assertIn('<pre><code data-lang="rust">', content)
         self.assertIn("<table><thead><tr><th><math><mi>b</mi></math></th>", content)
 
-        # Second entry falls back to published date for <updated>
         second = entries[1]
         self.assertEqual(second.findtext("atom:published", namespaces=ATOM_NS), "2025-05-01T00:00:00Z")
         self.assertEqual(second.findtext("atom:updated", namespaces=ATOM_NS), "2025-05-01T00:00:00Z")
@@ -1860,10 +1844,8 @@ class PipelineMechanicsTests(unittest.TestCase):
             with mock.patch.object(build.subprocess, "run", side_effect=fake_run):
                 out_dir = build.build_site(root=root, jobs=2, clean=False)
                 self.assertEqual(pandoc_calls, 3)
-                # Second run should reuse cached Pandoc bodies (0 new pandoc calls)
                 build.build_site(root=root, jobs=2, clean=False)
                 self.assertEqual(pandoc_calls, 3)
-                # --clean forces full re-conversion
                 build.build_site(root=root, jobs=2, clean=True)
                 self.assertEqual(pandoc_calls, 6)
 
@@ -1888,13 +1870,10 @@ class PipelineMechanicsTests(unittest.TestCase):
                 self.assertNotIn(hidden_slug, atom_text)
                 self.assertNotIn(hidden_slug, sitemap_text)
                 self.assertNotIn(hidden_slug, posts_json_text)
-            # Fingerprinted CSS copy exists
             css_copies = list((out_dir / "css").glob("site.*.css"))
             self.assertEqual(len(css_copies), 1)
-            # 404 has noindex and is absent from sitemap.xml
             self.assertIn('name="robots" content="noindex"', (out_dir / "404.html").read_text(encoding="utf-8"))
             self.assertNotIn("404.html", sitemap_text)
-            # Flipping a published post to false removes it from _site and prunes its cached body
             (root / "posts" / "2026-01-04-alpha.md").write_text(
                 "---\n"
                 "title: Alpha Post\n"
@@ -1912,7 +1891,6 @@ class PipelineMechanicsTests(unittest.TestCase):
             self.assertFalse((root / ".cache" / "bodies" / "2026-01-04-alpha.typ").exists())
             self.assertNotIn("2026-01-04-alpha", (out_dir / "atom.xml").read_text(encoding="utf-8"))
             self.assertNotIn("2026-01-04-alpha", (out_dir / "sitemap.xml").read_text(encoding="utf-8"))
-            # No leftover staging directories
             self.assertEqual(list(root.glob("_site.tmp.*")), [])
 
     def test_run_optimize_images_uv_and_fallback_and_cache_preservation(self) -> None:
@@ -1928,7 +1906,6 @@ class PipelineMechanicsTests(unittest.TestCase):
             staging_dir.mkdir()
             cache_images.mkdir(parents=True)
 
-            # uv path
             def fake_uv_run(cmd, **_kwargs):
                 manifest_path.write_text(
                     '{"/images/demo.png": {"width": 640, "height": 480, "webp": "/images/demo.webp"}}\n',
@@ -1947,7 +1924,6 @@ class PipelineMechanicsTests(unittest.TestCase):
                 called_cmd = mrun.call_args.args[0]
                 self.assertEqual(called_cmd[:3], ["/usr/bin/uv", "run", "--quiet"])
 
-            # python3 + PIL fallback when uv is unavailable
             def fake_pil_fallback(cmd, **_kwargs):
                 if "-c" in cmd:
                     return subprocess.CompletedProcess(cmd, 0)
@@ -1963,7 +1939,6 @@ class PipelineMechanicsTests(unittest.TestCase):
                 )
                 self.assertEqual(manifest["/pp.jpg"]["width"], 200)
 
-            # Clear error when neither uv nor PIL is available
             with (
                 mock.patch.object(build.shutil, "which", return_value=None),
                 mock.patch.object(
@@ -2030,6 +2005,20 @@ def _check_action_pin_consistency(workflows: dict[str, str]) -> list[str]:
     return errors
 
 
+def _find_hardcoded_toolchain_versions(files: dict[str, str]) -> list[str]:
+    """Flag hardcoded Typst/Pandoc version literals in code, templates, or stylesheets."""
+    pattern = re.compile(r"\b(?:typst|pandoc)\s+\d+\.\d+(?:\.\d+)*\b", re.IGNORECASE)
+    errors: list[str] = []
+    for rel_path, content in sorted(files.items()):
+        for lineno, line in enumerate(content.splitlines(), 1):
+            for match in pattern.finditer(line):
+                errors.append(
+                    f"{rel_path}:{lineno}: hardcoded toolchain version {match.group(0)!r} "
+                    "— keep pinned versions only in mise.toml (and README.md)"
+                )
+    return errors
+
+
 class ToolchainPinsTests(unittest.TestCase):
     def test_mise_toml_is_single_source_of_truth_for_ci_workflows(self) -> None:
         tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8")).get("tools", {})
@@ -2090,6 +2079,17 @@ class ToolchainPinsTests(unittest.TestCase):
             p.name: p.read_text(encoding="utf-8") for p in sorted(wf_dir.glob("*.yml"))
         }
         errors = _check_action_pin_consistency(workflows)
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_no_hardcoded_toolchain_versions_in_code_or_templates(self) -> None:
+        files: dict[str, str] = {}
+        for pattern in ("scripts/*", "lib/*.typ", "static/css/*.css"):
+            for path in sorted(REPO_ROOT.glob(pattern)):
+                if path.is_file():
+                    files[path.relative_to(REPO_ROOT).as_posix()] = path.read_text(
+                        encoding="utf-8"
+                    )
+        errors = _find_hardcoded_toolchain_versions(files)
         self.assertEqual(errors, [], "\n".join(errors))
 
 

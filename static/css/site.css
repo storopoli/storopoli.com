@@ -908,7 +908,7 @@ ul.post-list.compact .row-tags a.tag:hover {
   text-underline-offset: 0.22em;
 }
 
-/* --- Math (native MathML, typst 0.15) --------------------------------------------------- */
+/* --- Math (native MathML) ---------------------------------------------------------------- */
 
 /* MathML is live text: it inherits `color`, so light/dark mode works with no
    repainting, and it scales with zoom/font-size. Inline math needs no styling

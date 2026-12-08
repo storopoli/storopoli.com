@@ -4,7 +4,6 @@
 // in scripts/build.py; the wrappers eval the generated body with the helpers below.
 
 #let site-title = "Jose Storopoli, PhD"
-#let site-url = "https://storopoli.com"
 
 // YAML dates arrive as datetime, frontmatter strings as str; normalize to ISO.
 // Dates display as ISO everywhere (mono "terminal chrome" style).
@@ -28,11 +27,6 @@
   yaml(bytes(m.captures.at(0)))
 }
 
-// Math is exported as native MathML by Typst 0.15: accessible, selectable,
-// scales with zoom/font-size, ~90% smaller than inline SVG, and inherits the
-// surrounding text color for free (so light/dark mode needs no repainting).
-// `<math>` carries an implicit ARIA role, so no wrapper element is needed;
-// styling lives on the `math` element in site.css.
 #let setup(doc) = {
   set text(lang: "en")
   doc
@@ -136,7 +130,6 @@
   )),
 )
 
-// Evaluate a pandoc-generated typst body with the helpers in scope.
 #let render-body(path) = eval(read(path), mode: "markup", scope: (
   md-img: md-img,
   raw-img: raw-img,

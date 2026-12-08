@@ -91,7 +91,6 @@ local function html_to_typst(html)
   if html:match('^<br%s*/?>$') then
     return '#linebreak()'
   end
-  -- harmless comments
   if html:match('^<!%-%-') then
     return ''
   end

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Build storopoli.com: Markdown -> Typst -> HTML, Atom feed, and sitemap.
 
-Stdlib-only build orchestrator replacing build.sh's jq/xargs/typst-eval
-pipeline, postprocess.py, and gen-feed.py:
+Stdlib-only build orchestrator:
 
 1. Parses YAML frontmatter directly in Python (zero `typst eval` / `jq`
    spawns), filters to posts with `published: true` (default `false`),
@@ -134,11 +133,6 @@ class PageMeta:
     add_heading_anchors: bool = True
 
 
-# ---------------------------------------------------------------------------
-# Slugification
-# ---------------------------------------------------------------------------
-
-
 def slugify(text: str) -> str:
     """Convert text into an ASCII lowercase hyphenated slug.
 
@@ -147,10 +141,6 @@ def slugify(text: str) -> str:
     """
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
-
-# ---------------------------------------------------------------------------
-# Stdlib-only YAML frontmatter parser
-# ---------------------------------------------------------------------------
 
 _DOUBLE_ESCAPES: dict[str, str] = {
     "\\": "\\",
@@ -385,7 +375,6 @@ def parse_frontmatter(text: str, source: str = "<string>") -> tuple[dict[str, An
             i += 1
             continue
 
-        # Block sequence item (`- value` or `  - value`) under a preceding key.
         if current_block_key is not None:
             item_match = _BLOCK_ITEM_RE.match(line)
             if item_match and (line.startswith((" ", "\t")) or line.lstrip().startswith("-")):
@@ -449,28 +438,17 @@ def parse_frontmatter(text: str, source: str = "<string>") -> tuple[dict[str, An
     return data, body
 
 
-# ---------------------------------------------------------------------------
-# Reading time estimation
-# ---------------------------------------------------------------------------
-
-
 def estimate_reading_time(markdown_body: str, wpm: int = WORDS_PER_MINUTE) -> int:
     """Estimate reading time in whole minutes (minimum 1) from Markdown body."""
     text = markdown_body
     # Replace images and links with their visible text so long URLs don't skew counts.
     text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
-    # Strip bare URLs, HTML tags, and footnote markers/definitions.
     text = re.sub(r"https?://\S+", " ", text)
     text = re.sub(r"<[^>]+>", " ", text)
     text = re.sub(r"\[\^[^\]]+\]:?", " ", text)
     words = re.findall(r"[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*", text)
     return max(1, round(len(words) / wpm))
-
-
-# ---------------------------------------------------------------------------
-# HTML parsing & rewriting (html.parser, zero regex HTML surgery)
-# ---------------------------------------------------------------------------
 
 
 def format_start_tag(
@@ -1147,11 +1125,6 @@ def has_escaped_raw_html(page_html: str) -> bool:
     return bool(checker.matches)
 
 
-# ---------------------------------------------------------------------------
-# Atom feed & Sitemap generation
-# ---------------------------------------------------------------------------
-
-
 def _xml_text(s: str) -> str:
     return html.escape(s, quote=False)
 
@@ -1274,11 +1247,6 @@ def generate_sitemap(
     except ET.ParseError as exc:
         raise BuildError(f"Generated sitemap.xml is not well-formed XML: {exc}") from exc
     return xml_str
-
-
-# ---------------------------------------------------------------------------
-# Subprocess runners (Pandoc & Typst) + incremental cache
-# ---------------------------------------------------------------------------
 
 
 def _sha256_bytes(*chunks: bytes) -> str:
@@ -1414,11 +1382,6 @@ def _run_parallel(jobs: int, fn: Any, items: list[Any]) -> list[Any]:
     return results
 
 
-# ---------------------------------------------------------------------------
-# Metadata collection
-# ---------------------------------------------------------------------------
-
-
 def collect_posts(
     post_paths: list[Path], *, include_unpublished: bool = False
 ) -> list[dict[str, Any]]:
@@ -1479,7 +1442,6 @@ def collect_posts(
             record["updated"] = updated_str
         posts.append(record)
 
-    # Sort newest first; deterministic tie-break on slug descending.
     posts.sort(key=lambda p: (p["date"], p["slug"]), reverse=True)
     return posts
 
@@ -1506,11 +1468,6 @@ def collect_pages(page_paths: list[Path]) -> list[dict[str, Any]]:
     return pages
 
 
-# ---------------------------------------------------------------------------
-# Atomic directory swap
-# ---------------------------------------------------------------------------
-
-
 def atomic_swap_dir(staging: Path, target: Path) -> None:
     """Swap `staging` directory into `target` with minimal downtime and rollback."""
     if not target.exists():
@@ -1529,11 +1486,6 @@ def atomic_swap_dir(staging: Path, target: Path) -> None:
         raise
     else:
         shutil.rmtree(backup, ignore_errors=True)
-
-
-# ---------------------------------------------------------------------------
-# Main build pipeline
-# ---------------------------------------------------------------------------
 
 
 def _resolve_jobs(cli_jobs: int | None) -> int:
@@ -1644,7 +1596,6 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
         published_post_paths = [p for p in post_paths if p.stem in published_slugs]
         all_md = published_post_paths + page_paths
 
-        # Prune stale cached bodies from deleted, renamed, or unpublished markdown files.
         valid_stems = {p.stem for p in all_md}
         for cached in cache_bodies.iterdir():
             if cached.suffix in (".typ", ".sha256") and cached.stem not in valid_stems:
@@ -1665,7 +1616,6 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
         if hit_count:
             print(f"    ({hit_count}/{len(all_md)} cached)")
 
-        # Verify tag slugs are non-empty and collision-free.
         tag_slugs: dict[str, str] = {}
         unique_tags = sorted({tag for post in posts for tag in post["tags"]})
         for tag in unique_tags:
@@ -1802,7 +1752,6 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
         sitemap_xml = generate_sitemap(posts, pages)
         (staging / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
 
-        # Validate atom.xsl as well if present.
         atom_xsl = staging / "atom.xsl"
         if atom_xsl.is_file():
             try:

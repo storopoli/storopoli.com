@@ -1,15 +1,12 @@
 version: 2
 updates:
-  # GitHub Actions dependencies
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "monthly"
       time: "00:00"
-    # Cooldown
     cooldown:
       default-days: 14
-    # Group all updates into a single PR
     groups:
       all-dependencies:
         patterns:
@@ -19,6 +16,5 @@ updates:
           - "patch"
     open-pull-requests-limit: 10
     commit-message:
-      # Use conventional commit format as specified in user rules
       prefix: "chore"
       include: "scope"
