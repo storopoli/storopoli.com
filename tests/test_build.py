@@ -2324,5 +2324,61 @@ class ToolchainPinsTests(unittest.TestCase):
         self.assertEqual(errors, [], "\n".join(errors))
 
 
+class BodyFilterDetailsTests(unittest.TestCase):
+    def _run_pandoc(self, md: str) -> subprocess.CompletedProcess[str]:
+        if shutil.which("pandoc") is None:
+            self.skipTest("pandoc not installed")
+        return subprocess.run(
+            [
+                "pandoc",
+                "--from",
+                "markdown-raw_attribute",
+                "--to",
+                "typst",
+                "--shift-heading-level-by=-1",
+                "--wrap=none",
+                "--lua-filter",
+                str(REPO_ROOT / "scripts" / "body-filter.lua"),
+            ],
+            input=md,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_details_block_converts_to_collapsible(self) -> None:
+        md = (
+            "<details>\n"
+            "<summary>Show $alpha$ code</summary>\n\n"
+            "```julia\n"
+            "x = 1 + 1\n"
+            "```\n\n"
+            "</details>\n"
+        )
+        proc = self._run_pandoc(md)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("#collapsible([Show $alpha$ code])[", proc.stdout)
+        self.assertIn("```julia\nx = 1 + 1\n```", proc.stdout)
+        self.assertTrue(proc.stdout.rstrip().endswith("]"))
+
+    def test_details_open_attribute(self) -> None:
+        md = "<details open>\n<summary>Expanded</summary>\n\nHello.\n\n</details>\n"
+        proc = self._run_pandoc(md)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("#collapsible([Expanded], open: true)[", proc.stdout)
+
+    def test_unclosed_details_fails_loudly(self) -> None:
+        md = "<details>\n<summary>Oops</summary>\n\nNever closed.\n"
+        proc = self._run_pandoc(md)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("unclosed <details>", proc.stderr)
+
+    def test_details_without_summary_fails_loudly(self) -> None:
+        md = "<details>\n\nNo summary.\n\n</details>\n"
+        proc = self._run_pandoc(md)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("<summary>", proc.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

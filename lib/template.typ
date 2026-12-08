@@ -136,11 +136,22 @@
   )),
 )
 
+// Native <details>/<summary> collapsible block (no JS); styling lives in site.css.
+#let collapsible(summary, open: false, body) = html.elem(
+  "details",
+  attrs: if open { (class: "collapsible", open: "") } else { (class: "collapsible") },
+  {
+    html.elem("summary", summary)
+    html.elem("div", attrs: (class: "details-body"), body)
+  },
+)
+
 // Evaluate a pandoc-generated typst body with the helpers in scope.
 #let render-body(path) = eval(read(path), mode: "markup", scope: (
   md-img: md-img,
   raw-img: raw-img,
   youtube: youtube,
+  collapsible: collapsible,
   // pandoc emits #horizontalrule for markdown thematic breaks; its
   // standalone template normally defines it
   horizontalrule: html.elem("hr"),
