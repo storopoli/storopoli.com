@@ -57,16 +57,6 @@ AUTHOR_NAME = "Jose Storopoli, PhD"
 AUTHOR_DEFAULT = "Jose Storopoli"
 AUTHOR_EMAIL = "jose@storopoli.com"
 
-INDEX_DESCRIPTION = (
-    "Personal website and blog of Jose Storopoli, PhD — cryptography, "
-    "mathematics, security engineering, Rust, and distributed systems."
-)
-ARCHIVE_DESCRIPTION = (
-    "Complete archive of all posts by Jose Storopoli, PhD, "
-    "organized chronologically and by tag."
-)
-TAG_DESCRIPTION_TEMPLATE = 'All posts tagged "{tag}" on Jose Storopoli\'s blog.'
-
 # Token colors of Typst's built-in default raw highlight theme (version pinned
 # in mise.toml) mapped to Flexoki role classes defined in static/css/site.css.
 TOKEN_CLASSES: dict[str, str] = {
@@ -125,7 +115,7 @@ class PageMeta:
     """Per-page SEO and post-processing metadata."""
 
     title: str
-    description: str
+    description: str | None
     canonical_url: str
     og_type: str = "website"
     published_time: str | None = None
@@ -573,6 +563,7 @@ class _PagePostprocessor(HTMLParser):
         self.in_head = False
         self.seen_head_close = False
         self.has_description_meta = False
+        self.head_description: str | None = None
         self.in_main = False
         self.main_depth = 0
         self.main_img_count = 0
@@ -645,8 +636,36 @@ class _PagePostprocessor(HTMLParser):
         else:
             self.out.append(chunk)
 
+    def _record_head_meta(self, tag_l: str, attr_dict: dict[str, str | None]) -> None:
+        if (
+            self.in_head
+            and tag_l == "meta"
+            and (attr_dict.get("name") or "").lower() == "description"
+        ):
+            self.has_description_meta = True
+            content = attr_dict.get("content")
+            if content:
+                self.head_description = content
+
+    def _resolve_description(self) -> str:
+        head_desc = self.head_description
+        meta_desc = self.meta.description
+        if head_desc and meta_desc and head_desc != meta_desc:
+            raise BuildError(
+                'postprocess: <meta name="description"> disagrees with PageMeta.description '
+                f"({head_desc!r} != {meta_desc!r}) — keep one source of truth for page descriptions"
+            )
+        resolved = head_desc or meta_desc
+        if not resolved:
+            raise BuildError(
+                "postprocess: missing page description — set #set document(description: ...) "
+                "in Typst or pass PageMeta.description"
+            )
+        return resolved
+
     def _render_head_tags(self) -> str:
         esc = _xml_attr
+        description = self._resolve_description()
         lines = [
             '    <link rel="icon" type="image/svg+xml" href="/favicon.svg">',
             '    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fffcf0">',
@@ -656,8 +675,8 @@ class _PagePostprocessor(HTMLParser):
             f'    <link rel="stylesheet" href="{esc(self.css_href)}">',
             f'    <link rel="alternate" type="application/atom+xml" href="/atom.xml" title="{esc(SITE_TITLE)} - Atom Feed">',
         ]
-        if self.meta.description and not self.has_description_meta:
-            lines.append(f'    <meta name="description" content="{esc(self.meta.description)}">')
+        if not self.has_description_meta:
+            lines.append(f'    <meta name="description" content="{esc(description)}">')
         if self.meta.noindex:
             lines.append('    <meta name="robots" content="noindex">')
         lines.extend(
@@ -665,7 +684,7 @@ class _PagePostprocessor(HTMLParser):
                 f'    <link rel="canonical" href="{esc(self.meta.canonical_url)}">',
                 f'    <meta property="og:site_name" content="{esc(SITE_TITLE)}">',
                 f'    <meta property="og:title" content="{esc(self.meta.title)}">',
-                f'    <meta property="og:description" content="{esc(self.meta.description)}">',
+                f'    <meta property="og:description" content="{esc(description)}">',
                 f'    <meta property="og:url" content="{esc(self.meta.canonical_url)}">',
                 f'    <meta property="og:type" content="{esc(self.meta.og_type)}">',
             ]
@@ -682,7 +701,7 @@ class _PagePostprocessor(HTMLParser):
             [
                 '    <meta name="twitter:card" content="summary">',
                 f'    <meta name="twitter:title" content="{esc(self.meta.title)}">',
-                f'    <meta name="twitter:description" content="{esc(self.meta.description)}">',
+                f'    <meta name="twitter:description" content="{esc(description)}">',
             ]
         )
         return "\n".join(lines) + "\n  "
@@ -703,12 +722,7 @@ class _PagePostprocessor(HTMLParser):
             self._emit(self.get_starttag_text() or format_start_tag(tag, attrs))
             return
 
-        if (
-            self.in_head
-            and tag_l == "meta"
-            and (attr_dict.get("name") or "").lower() == "description"
-        ):
-            self.has_description_meta = True
+        self._record_head_meta(tag_l, attr_dict)
 
         if tag_l == "main":
             self.in_main = True
@@ -769,12 +783,7 @@ class _PagePostprocessor(HTMLParser):
             else:
                 self._flush_pending_pre(None)
 
-        if (
-            self.in_head
-            and tag_l == "meta"
-            and (attr_dict.get("name") or "").lower() == "description"
-        ):
-            self.has_description_meta = True
+        self._record_head_meta(tag_l, attr_dict)
 
         raw = self.get_starttag_text() or format_start_tag(tag, attrs, self_closing=True)
         if tag_l == "math" and attr_dict.get("display") == "block":
@@ -1753,7 +1762,7 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
                 dst = staging / "tags" / f"{tslug}.html"
                 meta = PageMeta(
                     title=f'Posts tagged "{tag}"',
-                    description=TAG_DESCRIPTION_TEMPLATE.format(tag=tag),
+                    description=None,
                     canonical_url=f"{SITE_URL}/tags/{tslug}.html",
                     og_type="website",
                     add_heading_anchors=False,
@@ -1763,7 +1772,7 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
                 dst = staging / "index.html"
                 meta = PageMeta(
                     title=SITE_TITLE,
-                    description=INDEX_DESCRIPTION,
+                    description=None,
                     canonical_url=f"{SITE_URL}/",
                     og_type="website",
                     add_heading_anchors=False,
@@ -1773,7 +1782,7 @@ def build_site(root: Path, jobs: int, clean: bool = False) -> Path:
                 dst = staging / "archive.html"
                 meta = PageMeta(
                     title="Archive",
-                    description=ARCHIVE_DESCRIPTION,
+                    description=None,
                     canonical_url=f"{SITE_URL}/archive.html",
                     og_type="website",
                     add_heading_anchors=False,
