@@ -1453,6 +1453,56 @@ class HtmlPostprocessorTests(unittest.TestCase):
         with self.assertRaises(build.BuildError):
             build.postprocess_html("<html><body><main></main></body></html>", "/css/site.css", meta)
 
+    def test_postprocess_reuses_head_description_when_meta_description_omitted(self) -> None:
+        raw = (
+            "<!DOCTYPE html><html><head><title>Tag</title>"
+            '<meta name="description" content="All posts tagged &quot;math&quot; &amp; logic.">'
+            "</head><body><main><h1>math</h1></main></body></html>"
+        )
+        meta = build.PageMeta(
+            title='Posts tagged "math"',
+            description=None,
+            canonical_url="https://storopoli.com/tags/math.html",
+        )
+        out = build.postprocess_html(raw, "/css/site.12345678.css", meta)
+        self.assertEqual(out.count('name="description"'), 1)
+        expected = "All posts tagged &quot;math&quot; &amp; logic."
+        self.assertIn(f'<meta property="og:description" content="{expected}">', out)
+        self.assertIn(f'<meta name="twitter:description" content="{expected}">', out)
+
+    def test_postprocess_fails_when_head_and_meta_descriptions_disagree(self) -> None:
+        raw = (
+            "<!DOCTYPE html><html><head><title>Home</title>"
+            '<meta name="description" content="New description.">'
+            "</head><body><main></main></body></html>"
+        )
+        meta = build.PageMeta(
+            title="Home",
+            description="Stale duplicated description.",
+            canonical_url="https://storopoli.com/",
+        )
+        with self.assertRaises(build.BuildError) as ctx:
+            build.postprocess_html(raw, "/css/site.css", meta)
+        self.assertIn("New description.", str(ctx.exception))
+        self.assertIn("Stale duplicated description.", str(ctx.exception))
+
+    def test_postprocess_fails_when_description_missing_from_head_and_meta(self) -> None:
+        raw = "<!DOCTYPE html><html><head><title>T</title></head><body><main></main></body></html>"
+        meta = build.PageMeta(title="T", description=None, canonical_url="https://storopoli.com/t.html")
+        with self.assertRaises(build.BuildError) as ctx:
+            build.postprocess_html(raw, "/css/site.css", meta)
+        self.assertIn("missing page description", str(ctx.exception))
+
+    def test_listing_descriptions_owned_solely_by_listing_template(self) -> None:
+        for attr in ("INDEX_DESCRIPTION", "ARCHIVE_DESCRIPTION", "TAG_DESCRIPTION_TEMPLATE"):
+            self.assertFalse(
+                hasattr(build, attr),
+                f"scripts/build.py must not duplicate listing description constant {attr}; "
+                "keep lib/listing.typ as the single source of truth",
+            )
+        listing_typ = (REPO_ROOT / "lib" / "listing.typ").read_text(encoding="utf-8")
+        self.assertIn("#set document(title: site-title + \" - \" + title, description: description)", listing_typ)
+
     def test_postprocess_code_block_and_table_wrap_edge_cases(self) -> None:
         raw = (
             "<!DOCTYPE html><html><head><title>T</title></head><body><main>"
@@ -1848,7 +1898,28 @@ class PipelineMechanicsTests(unittest.TestCase):
                     return subprocess.CompletedProcess(cmd, 0, stdout="= Body\n", stderr="")
                 if cmd[0] == "typst":
                     dst = Path(cmd[-1])
-                    dst.write_text(SAMPLE_TYPST_POST_HTML, encoding="utf-8")
+                    inputs = {}
+                    for i, arg in enumerate(cmd):
+                        if arg == "--input" and i + 1 < len(cmd):
+                            k, _, v = cmd[i + 1].partition("=")
+                            inputs[k] = v
+                    if "path" in inputs:
+                        src_md = root / inputs["path"].lstrip("/")
+                        fm, _ = build.parse_frontmatter(
+                            src_md.read_text(encoding="utf-8"), str(src_md)
+                        )
+                        desc = str(fm.get("description") or "")
+                    elif inputs.get("kind") == "index":
+                        desc = "Home listing description from template."
+                    elif inputs.get("kind") == "tag":
+                        desc = f'Posts tagged "{inputs.get("tag", "")}" from template.'
+                    else:
+                        desc = "Archive listing description from template."
+                    rendered_stub = SAMPLE_TYPST_POST_HTML.replace(
+                        'content="Sample description."',
+                        f'content="{build._xml_attr(desc)}"',
+                    )
+                    dst.write_text(rendered_stub, encoding="utf-8")
                     return subprocess.CompletedProcess(
                         cmd,
                         0,
@@ -1868,7 +1939,15 @@ class PipelineMechanicsTests(unittest.TestCase):
                 self.assertEqual(pandoc_calls, 6)
 
             self.assertTrue((out_dir / "index.html").is_file())
+            self.assertIn(
+                '<meta property="og:description" content="Home listing description from template.">',
+                (out_dir / "index.html").read_text(encoding="utf-8"),
+            )
             self.assertTrue((out_dir / "archive.html").is_file())
+            self.assertIn(
+                '<meta name="twitter:description" content="Archive listing description from template.">',
+                (out_dir / "archive.html").read_text(encoding="utf-8"),
+            )
             self.assertTrue((out_dir / "about.html").is_file())
             self.assertTrue((out_dir / "404.html").is_file())
             self.assertTrue((out_dir / "posts" / "2026-01-04-alpha.html").is_file())
