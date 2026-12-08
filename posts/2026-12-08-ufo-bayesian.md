@@ -344,9 +344,8 @@ an **L-shaped ridge** in $(theta, beta)$ space:
    $alpha$.
 
 ![Posterior draws in $(theta, beta)$ space colored by $alpha$ for Lindley
-(2006) vs. AARO FY2025, showing the L-shaped ridge bounded by the $[1 - (1 -
-theta)(1 - beta)]^n = 0.05$ relative-likelihood
-curve.](/images/ufo-bayesian/uap-l-shaped-ridge.png)
+(2006) vs. AARO FY2025, showing the L-shaped ridge bounded by the dotted 5%
+relative-likelihood curve.](/images/ufo-bayesian/uap-l-shaped-ridge.png)
 
 <details>
 <summary>Julia code to generate this figure</summary>
