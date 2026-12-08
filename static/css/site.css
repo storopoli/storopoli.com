@@ -1157,6 +1157,8 @@ section[role="doc-bibliography"] ul {
 section[role="doc-bibliography"] li {
   margin-bottom: 0.7rem;
   font-size: 0.97rem;
+  /* Long URLs and DOIs have no break opportunities; without this they widen the page on phones. */
+  overflow-wrap: anywhere;
 }
 
 section[role="doc-bibliography"] .prefix a {
