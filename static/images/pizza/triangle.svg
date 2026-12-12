@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="210" viewBox="0 0 360 210" role="img" aria-labelledby="title desc">
+  <title id="title">A triangle in a box</title>
+  <desc id="desc">The orange triangle shares the entire bottom edge of the rectangle. Its tip touches the top edge one third of the way across.</desc>
+  <rect width="360" height="210" fill="#fffcf0"/>
+  <g transform="translate(30 30)">
+    <path d="M0 150 100 0 300 150" fill="#f6d4ba" stroke="#bc5215" stroke-width="3"/>
+    <rect width="300" height="150" fill="none" stroke="#403e3c" stroke-width="2.5"/>
+    <circle cx="100" r="5" fill="#bc5215"/>
+  </g>
+</svg>

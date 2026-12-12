@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="210" viewBox="0 0 720 210" role="img" aria-labelledby="title desc">
+  <title id="title">One cut reveals two diagonals</title>
+  <desc id="desc">A dashed vertical line drops from the tip to the base. Slide the two resulting rectangles apart and each has one shaded and one unshaded triangle of equal area.</desc>
+  <rect width="720" height="210" fill="#fffcf0"/>
+  <g transform="translate(24 30)">
+    <path d="M0 150 100 0 300 150" fill="#f6d4ba" stroke="#bc5215" stroke-width="3"/>
+    <rect width="300" height="150" fill="none" stroke="#403e3c" stroke-width="2.5"/>
+    <path d="M100 0V150" fill="none" stroke="#18766e" stroke-width="3" stroke-dasharray="7 5"/>
+    <circle cx="100" r="5" fill="#bc5215"/>
+  </g>
+  <path d="M338 105H362m-9-9 9 9-9 9" fill="none" stroke="#403e3c" stroke-width="2.5" stroke-linejoin="round"/>
+  <g transform="translate(376 30)">
+    <path d="M0 150 100 0V150Z" fill="#f6d4ba"/>
+    <path d="M120 0 320 150H120Z" fill="#bce0da"/>
+    <g fill="none" stroke-width="3">
+      <path d="M0 150 100 0" stroke="#bc5215"/>
+      <path d="M120 0 320 150" stroke="#18766e"/>
+      <path d="M0 0H100V150H0ZM120 0H320V150H120Z" stroke="#403e3c" stroke-width="2.5"/>
+    </g>
+  </g>
+</svg>

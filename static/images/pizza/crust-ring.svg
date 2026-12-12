@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="248" viewBox="0 0 720 248" role="img" aria-labelledby="title desc">
+  <title id="title">One more thin ring of crust</title>
+  <desc id="desc">The bare rim has width w. Increasing it by h removes a green ring from the cheese. Opened out, it is approximately a strip of width h and length 2π times the old cheese radius, r minus w.</desc>
+  <defs>
+    <pattern id="hatch" patternUnits="userSpaceOnUse" width="8" height="8">
+      <rect width="8" height="8" fill="#bce0da"/>
+      <path d="M0 8 8 0M-1 1 1-1M7 9 9 7" stroke="#24837b" stroke-width="2.5"/>
+    </pattern>
+  </defs>
+  <rect width="720" height="248" fill="#fffcf0"/>
+  <g stroke-width="2">
+    <circle cx="116" cy="124" r="96" fill="#eda654" stroke="#98431c"/>
+    <circle cx="116" cy="124" r="70" fill="url(#hatch)" stroke="#18766e"/>
+    <circle cx="116" cy="124" r="60" fill="#ffe49a" stroke="#18766e"/>
+    <circle cx="116" cy="124" r="3.5" fill="#282726"/>
+    <path d="M116 124h96m0-6v12m-26-12v12" stroke="#282726" fill="none"/>
+    <path d="M228 124h34m-10-10 10 10-10 10" stroke="#403e3c" stroke-width="2.5" fill="none"/>
+    <!-- A thin ring with midline radius 65 has area equal to this 130π by 10 strip. -->
+    <rect x="278" y="119" width="408.4" height="10" fill="url(#hatch)" stroke="#18766e"/>
+    <path d="M278 101H686.4m0-5v10M278 96v10" stroke="#403e3c" stroke-width="1.5"/>
+    <path d="M482 133v26M476 139l6-6 6 6" fill="none" stroke="#18766e"/>
+  </g>
+  <g font-family="Georgia, serif" font-size="24" font-style="italic" text-anchor="middle" fill="#282726">
+    <text x="145" y="113">r − w</text><text x="199" y="113">w</text>
+    <text x="482" y="83">≈ 2π(r − w)</text>
+    <text x="482" y="184" fill="#14645d">h</text>
+  </g>
+</svg>
