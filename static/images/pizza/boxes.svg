@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="286" viewBox="0 0 720 286" role="img" aria-labelledby="title desc">
+  <title id="title">How much of the box does the pizza cover?</title>
+  <desc id="desc">Two 30 cm pizzas in six-by-six grids and a 35 cm pizza in a seven-by-seven grid. Each circle touches all four sides of its box.</desc>
+  <defs>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M0 30V0H30" stroke="#575653" stroke-width="1.6" fill="none"/>
+    </pattern>
+    <g id="medium">
+      <circle cx="90" cy="90" r="90" fill="#f6d4ba" stroke="#bc5215" stroke-width="2.5"/>
+      <rect width="180" height="180" fill="url(#grid)" stroke="#403e3c" stroke-width="2"/>
+      <text x="90" y="218">30 cm</text>
+    </g>
+  </defs>
+  <rect width="720" height="286" fill="#fffcf0"/>
+  <g font-family="Menlo, monospace" font-size="21" text-anchor="middle" fill="#282726">
+    <use href="#medium" x="24" y="42"/>
+    <text x="228" y="141" font-size="32">+</text>
+    <use href="#medium" x="252" y="42"/>
+    <text x="459" y="138" font-size="18">or</text>
+    <g transform="translate(486 27)">
+      <circle cx="105" cy="105" r="105" fill="#bce0da" stroke="#18766e" stroke-width="2.5"/>
+      <rect width="210" height="210" fill="url(#grid)" stroke="#403e3c" stroke-width="2"/>
+      <text x="105" y="233">35 cm</text>
+    </g>
+  </g>
+</svg>

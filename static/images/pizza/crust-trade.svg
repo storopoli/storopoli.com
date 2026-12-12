@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="180" viewBox="0 0 720 180" role="img" aria-labelledby="title desc">
+  <title id="title">What changes when you order two mediums instead of a Giga?</title>
+  <desc id="desc">One disk of cheesy pizza on the left, three rows of seventeen equal-size disks of crust on the right. Each represents π square centimeters.</desc>
+  <defs>
+    <g id="crust">
+      <circle r="11" fill="#eda654" stroke="#98431c" stroke-width="1.8"/>
+      <path d="M-7-3q2-5 8-5" stroke="#ffdb96" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+      <circle cx="4" cy="2" r="2.3" fill="#ad4e1e"/><circle cx="-3" cy="5" r="1.5" fill="#ad4e1e"/>
+    </g>
+    <g id="four">
+      <use href="#crust"/><use href="#crust" x="30"/><use href="#crust" x="60"/><use href="#crust" x="90"/>
+    </g>
+    <g id="seventeen">
+      <use href="#four"/><use href="#four" x="120"/><use href="#four" x="240"/><use href="#four" x="360"/>
+      <use href="#crust" x="480"/>
+    </g>
+  </defs>
+  <rect width="720" height="180" fill="#fffcf0"/>
+  <g transform="translate(82 71)">
+    <circle r="11" fill="#ffe49a" stroke="#bb5024" stroke-width="1.8"/>
+    <circle cx="-3" cy="2" r="4" fill="#ca4934"/>
+    <path d="M2-4l3-2m-1 9 2 2" stroke="#607639" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <path d="M131 71h38m-10-10 10 10-10 10" fill="none" stroke="#403e3c" stroke-width="2.5" stroke-linejoin="round"/>
+  <use href="#seventeen" x="205" y="37"/>
+  <use href="#seventeen" x="205" y="71"/>
+  <use href="#seventeen" x="205" y="105"/>
+  <g font-family="Menlo, monospace" font-size="21" text-anchor="middle" fill="#282726">
+    <text x="82" y="154">−π cm²</text>
+    <text x="445" y="154">+51π cm²</text>
+  </g>
+</svg>
