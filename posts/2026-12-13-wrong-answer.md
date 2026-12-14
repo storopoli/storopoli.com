@@ -3,7 +3,7 @@ title: The Information Content of a Wrong Answer
 date: 2026-12-13
 author: Jose Storopoli
 description: "You suspect one of your students copied from another. You've got both answer sheets. Do you need the answer key?"
-tags: [probability, math]
+tags: [probability]
 published: true
 ---
 
