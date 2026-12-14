@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" width="720" height="400" role="img" aria-labelledby="title desc">
+  <title id="title">Winning tickets in each Mega da Virada against the number expected</title>
+  <desc id="desc">Bar chart of winning tickets per edition with a marker for bets divided by 50,063,860. 2009: 2 winners, 4.3 expected; 2010: 4 winners, 4.7 expected; 2011: 5 winners, 5.5 expected; 2012: 3 winners, 6.4 expected; 2013: 4 winners, 7.6 expected; 2014: 4 winners, 7.0 expected; 2015: 6 winners, 3.5 expected; 2016: 6 winners, 4.2 expected; 2017: 17 winners, 5.1 expected; 2018: 52 winners, 5.1 expected; 2019: 4 winners, 4.6 expected; 2020: 2 winners, 5.2 expected; 2021: 2 winners, 6.7 expected; 2022: 5 winners, 8.7 expected; 2023: 5 winners, 9.7 expected; 2024: 8 winners, 9.9 expected; 2025: 6 winners, 10.2 expected.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f2f0e5; stroke: #e6e4d9; stroke-width: 1; }
+      .t { fill: #100f0f; font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 15px; text-anchor: middle; }
+      .t2 { fill: #6f6e69; font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 13px; text-anchor: middle; }
+      .b { font-weight: 600; }
+      .l { text-anchor: start; }
+      .r { text-anchor: end; }
+      .axis { stroke: #6f6e69; stroke-width: 1.5; fill: none; }
+      .grid { stroke: #dad8ce; stroke-width: 1; fill: none; }
+      .plain { fill: #fffcf0; stroke: #878580; stroke-width: 1.5; }
+      .hot { fill: #f5d8c3; stroke: #bc5215; stroke-width: 1.5; }
+      .cool { fill: #cfdff0; stroke: #205ea6; stroke-width: 1.5; }
+      .ghost { fill: none; stroke: #b7b5ac; stroke-width: 1.5; stroke-dasharray: 4 4; }
+      .bar { fill: #8fa9c9; }
+      .bar-hot { fill: #bc5215; }
+      .exp { stroke: #100f0f; stroke-width: 3; stroke-linecap: round; fill: none; }
+      .cell { fill: #fffcf0; stroke: #dad8ce; stroke-width: 1; }
+      .cell-on { fill: #bc5215; stroke: #bc5215; stroke-width: 1; }
+      .n { fill: #878580; font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12px; text-anchor: middle; }
+      .n-on { fill: #fffcf0; font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      @media (prefers-color-scheme: dark) {
+        .bg { fill: #1c1b1a; stroke: #282726; }
+        .t { fill: #cecdc3; }
+        .t2 { fill: #878580; }
+        .axis { stroke: #878580; }
+        .grid { stroke: #343331; }
+        .plain { fill: #100f0f; stroke: #6f6e69; }
+        .hot { fill: #3a2114; stroke: #da702c; }
+        .cool { fill: #172a3b; stroke: #4385be; }
+        .ghost { stroke: #575653; }
+        .bar { fill: #4a6d94; }
+        .bar-hot { fill: #da702c; }
+        .exp { stroke: #cecdc3; }
+        .cell { fill: #100f0f; stroke: #343331; }
+        .cell-on { fill: #da702c; stroke: #da702c; }
+        .n { fill: #6f6e69; }
+        .n-on { fill: #100f0f; }
+      }
+    </style>
+  </defs>
+  <rect class="bg" x="0.5" y="0.5" width="719" height="399" rx="5"/>
+  <path class="grid" d="M58 280.2H700"/>
+  <text class="t2 r" x="50" y="284.2">10</text>
+  <path class="grid" d="M58 230.4H700"/>
+  <text class="t2 r" x="50" y="234.4">20</text>
+  <path class="grid" d="M58 180.5H700"/>
+  <text class="t2 r" x="50" y="184.5">30</text>
+  <path class="grid" d="M58 130.7H700"/>
+  <text class="t2 r" x="50" y="134.7">40</text>
+  <path class="grid" d="M58 80.9H700"/>
+  <text class="t2 r" x="50" y="84.9">50</text>
+  <text class="t2 r" x="50" y="334">0</text>
+  <rect class="bar" x="66.9" y="320.0" width="20" height="10.0"/>
+  <path class="exp" d="M62.9 308.3H90.9"/>
+  <text class="t b" x="76.9" y="300.3">2</text>
+  <text class="t2" x="76.9" y="352">09</text>
+  <rect class="bar" x="104.6" y="310.1" width="20" height="19.9"/>
+  <path class="exp" d="M100.6 306.5H128.6"/>
+  <text class="t b" x="114.6" y="298.5">4</text>
+  <text class="t2" x="114.6" y="352">10</text>
+  <rect class="bar" x="142.4" y="305.1" width="20" height="24.9"/>
+  <path class="exp" d="M138.4 302.7H166.4"/>
+  <text class="t b" x="152.4" y="294.7">5</text>
+  <text class="t2" x="152.4" y="352">11</text>
+  <rect class="bar" x="180.2" y="315.1" width="20" height="14.9"/>
+  <path class="exp" d="M176.2 298.1H204.2"/>
+  <text class="t b" x="190.2" y="290.1">3</text>
+  <text class="t2" x="190.2" y="352">12</text>
+  <rect class="bar" x="217.9" y="310.1" width="20" height="19.9"/>
+  <path class="exp" d="M213.9 292.3H241.9"/>
+  <text class="t b" x="227.9" y="284.3">4</text>
+  <text class="t2" x="227.9" y="352">13</text>
+  <rect class="bar" x="255.7" y="310.1" width="20" height="19.9"/>
+  <path class="exp" d="M251.7 295.3H279.7"/>
+  <text class="t b" x="265.7" y="287.3">4</text>
+  <text class="t2" x="265.7" y="352">14</text>
+  <rect class="bar-hot" x="293.5" y="300.1" width="20" height="29.9"/>
+  <path class="exp" d="M289.5 312.4H317.5"/>
+  <text class="t b" x="303.5" y="292.1">6</text>
+  <text class="t2" x="303.5" y="352">15</text>
+  <rect class="bar-hot" x="331.2" y="300.1" width="20" height="29.9"/>
+  <path class="exp" d="M327.2 309.1H355.2"/>
+  <text class="t b" x="341.2" y="292.1">6</text>
+  <text class="t2" x="341.2" y="352">16</text>
+  <rect class="bar-hot" x="369.0" y="245.3" width="20" height="84.7"/>
+  <path class="exp" d="M365.0 304.7H393.0"/>
+  <text class="t b" x="379.0" y="237.3">17</text>
+  <text class="t2" x="379.0" y="352">17</text>
+  <rect class="bar-hot" x="406.8" y="70.9" width="20" height="259.1"/>
+  <path class="exp" d="M402.8 304.8H430.8"/>
+  <text class="t b" x="416.8" y="62.9">52</text>
+  <text class="t2" x="416.8" y="352">18</text>
+  <rect class="bar" x="444.5" y="310.1" width="20" height="19.9"/>
+  <path class="exp" d="M440.5 307.2H468.5"/>
+  <text class="t b" x="454.5" y="299.2">4</text>
+  <text class="t2" x="454.5" y="352">19</text>
+  <rect class="bar" x="482.3" y="320.0" width="20" height="10.0"/>
+  <path class="exp" d="M478.3 304.0H506.3"/>
+  <text class="t b" x="492.3" y="296.0">2</text>
+  <text class="t2" x="492.3" y="352">20</text>
+  <rect class="bar" x="520.1" y="320.0" width="20" height="10.0"/>
+  <path class="exp" d="M516.1 296.6H544.1"/>
+  <text class="t b" x="530.1" y="288.6">2</text>
+  <text class="t2" x="530.1" y="352">21</text>
+  <rect class="bar" x="557.8" y="305.1" width="20" height="24.9"/>
+  <path class="exp" d="M553.8 286.7H581.8"/>
+  <text class="t b" x="567.8" y="278.7">5</text>
+  <text class="t2" x="567.8" y="352">22</text>
+  <rect class="bar" x="595.6" y="305.1" width="20" height="24.9"/>
+  <path class="exp" d="M591.6 281.7H619.6"/>
+  <text class="t b" x="605.6" y="273.7">5</text>
+  <text class="t2" x="605.6" y="352">23</text>
+  <rect class="bar" x="633.4" y="290.1" width="20" height="39.9"/>
+  <path class="exp" d="M629.4 280.4H657.4"/>
+  <text class="t b" x="643.4" y="272.4">8</text>
+  <text class="t2" x="643.4" y="352">24</text>
+  <rect class="bar" x="671.1" y="300.1" width="20" height="29.9"/>
+  <path class="exp" d="M667.1 279.4H695.1"/>
+  <text class="t b" x="681.1" y="271.4">6</text>
+  <text class="t2" x="681.1" y="352">25</text>
+  <path class="axis" d="M58 330H700"/>
+  <rect class="bar" x="78" y="24" width="14" height="14"/>
+  <rect class="bar-hot" x="96" y="24" width="14" height="14"/>
+  <text class="t l" x="120" y="36">winning tickets</text>
+  <path class="exp" d="M300 31H328"/>
+  <text class="t l" x="338" y="36">bets ÷ 50,063,860</text>
+  <text class="t2" x="379.0" y="378">Mega da Virada, 2009 to 2025</text>
+</svg>
