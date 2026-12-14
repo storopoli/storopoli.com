@@ -76,7 +76,7 @@ need is a fair draw.[^linearity]
     Expectations add up even when five of the tickets are copies of each
     other. This is called [linearity of expectation](https://en.wikipedia.org/wiki/Expected_value#Properties).
 
-So the article's 11 as the number of wnning tickets holds. Now look at the
+So the article's 11 as the number of winning tickets holds. Now look at the
 lottery on the right again. The average is two, but half the time fewer than
 two tickets win. One draw in four, nobody wins. And one draw in four we get
 five winners at once.
@@ -144,8 +144,8 @@ winners we should expect.
     bet cost R\$2 up to 2013, R\$2.50 in 2014, R\$3.50 from 2015 to 2018,
     R\$4.50 from 2019 to 2022, R\$5 in 2023 and 2024, and R\$6 in 2025.
     The results are on [Caixa's website](https://loterias.caixa.gov.br/Paginas/Mega-Sena.aspx).
-    As a sidenote, this is a good example of a unbiased inflation estimator.
-    The price has 3x in the last 2 years! That gives us an average annual inflation
+    As a sidenote, this is a good example of an unbiased inflation estimator.
+    The price has 3x in the last 12 years! That gives us an average annual inflation
     of approximately 9.59%, which is not what the government officially publishes.
 
 ![The line is the number of combinations played divided by 50,063,860. The four orange editions beat it.](/images/mega-da-virada/winners.svg)
@@ -385,7 +385,7 @@ for each combination, so call it 11. A ticket that splits the prize 11
 ways is worth $19.97 / 11$, about R\$1.82[^tax-for-dummies]. A ticket that splits it
 24,800 ways is worth less than a tenth of a centavo.
 
-[^tax-for-dummies]: So, on average you're losing money when you platy the lottery.
+[^tax-for-dummies]: So, on average you're losing money when you play the lottery.
     That's why I say that "lotteries are tax on people who don't know probability".
     The average ticket is worth less than the price of a ticket.
 
