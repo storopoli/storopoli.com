@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-labelledby="title desc">
+  <title id="title">A prize of one billion split among the tickets on the winning combination</title>
+  <desc id="desc">Five tickets on combination A, two on B, one on C and none on D. If A is drawn each of its tickets gets 200 million. If B is drawn each gets 500 million. If C is drawn its single ticket gets the whole billion. If D is drawn nobody wins.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f2f0e5; stroke: #e6e4d9; stroke-width: 1; }
+      .t { fill: #100f0f; font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 15px; text-anchor: middle; }
+      .t2 { fill: #6f6e69; font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 13px; text-anchor: middle; }
+      .b { font-weight: 600; }
+      .l { text-anchor: start; }
+      .r { text-anchor: end; }
+      .axis { stroke: #6f6e69; stroke-width: 1.5; fill: none; }
+      .grid { stroke: #dad8ce; stroke-width: 1; fill: none; }
+      .plain { fill: #fffcf0; stroke: #878580; stroke-width: 1.5; }
+      .hot { fill: #f5d8c3; stroke: #bc5215; stroke-width: 1.5; }
+      .cool { fill: #cfdff0; stroke: #205ea6; stroke-width: 1.5; }
+      .ghost { fill: none; stroke: #b7b5ac; stroke-width: 1.5; stroke-dasharray: 4 4; }
+      .bar { fill: #8fa9c9; }
+      .bar-hot { fill: #bc5215; }
+      .exp { stroke: #100f0f; stroke-width: 3; stroke-linecap: round; fill: none; }
+      .cell { fill: #fffcf0; stroke: #dad8ce; stroke-width: 1; }
+      .cell-on { fill: #bc5215; stroke: #bc5215; stroke-width: 1; }
+      .n { fill: #878580; font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12px; text-anchor: middle; }
+      .n-on { fill: #fffcf0; font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      @media (prefers-color-scheme: dark) {
+        .bg { fill: #1c1b1a; stroke: #282726; }
+        .t { fill: #cecdc3; }
+        .t2 { fill: #878580; }
+        .axis { stroke: #878580; }
+        .grid { stroke: #343331; }
+        .plain { fill: #100f0f; stroke: #6f6e69; }
+        .hot { fill: #3a2114; stroke: #da702c; }
+        .cool { fill: #172a3b; stroke: #4385be; }
+        .ghost { stroke: #575653; }
+        .bar { fill: #4a6d94; }
+        .bar-hot { fill: #da702c; }
+        .exp { stroke: #cecdc3; }
+        .cell { fill: #100f0f; stroke: #343331; }
+        .cell-on { fill: #da702c; stroke: #da702c; }
+        .n { fill: #6f6e69; }
+        .n-on { fill: #100f0f; }
+      }
+    </style>
+  </defs>
+  <rect class="bg" x="0.5" y="0.5" width="719" height="299" rx="5"/>
+  <path class="axis" d="M70 173H650"/>
+  <rect class="hot" x="105.0" y="148" width="60" height="20" rx="3"/>
+  <rect class="hot" x="105.0" y="121" width="60" height="20" rx="3"/>
+  <rect class="hot" x="105.0" y="94" width="60" height="20" rx="3"/>
+  <rect class="hot" x="105.0" y="67" width="60" height="20" rx="3"/>
+  <rect class="hot" x="105.0" y="40" width="60" height="20" rx="3"/>
+  <text class="t b" x="135" y="198">A</text>
+  <text class="t" x="135" y="230">200 million</text>
+  <text class="t2" x="135" y="250">per ticket</text>
+  <rect class="plain" x="255.0" y="148" width="60" height="20" rx="3"/>
+  <rect class="plain" x="255.0" y="121" width="60" height="20" rx="3"/>
+  <text class="t b" x="285" y="198">B</text>
+  <text class="t" x="285" y="230">500 million</text>
+  <text class="t2" x="285" y="250">per ticket</text>
+  <rect class="cool" x="405.0" y="148" width="60" height="20" rx="3"/>
+  <text class="t b" x="435" y="198">C</text>
+  <text class="t" x="435" y="230">1 billion</text>
+  <text class="t2" x="435" y="250">for one ticket</text>
+  <rect class="ghost" x="555.0" y="148" width="60" height="20" rx="3"/>
+  <text class="t b" x="585" y="198">D</text>
+  <text class="t" x="585" y="230">no winner</text>
+  <text class="t2" x="360" y="282">what a ticket gets if its combination is drawn</text>
+</svg>
