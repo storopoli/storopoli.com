@@ -2269,6 +2269,97 @@ def _check_action_pin_consistency(workflows: dict[str, str]) -> list[str]:
     return errors
 
 
+def _pages_artifact_hidden_file_errors(workflow_text: str, hidden_names: list[str]) -> list[str]:
+    """Return errors when upload-pages-artifact would drop hidden paths.
+
+    The pinned actions/upload-pages-artifact step runs
+    `tar --exclude=.[^/]*` unless include-hidden-files is true.
+    """
+    if not hidden_names:
+        return []
+    names = ", ".join(hidden_names)
+    lines = workflow_text.splitlines()
+    errors: list[str] = []
+    found = False
+    for idx, line in enumerate(lines):
+        if "uses:" not in line or "actions/upload-pages-artifact@" not in line:
+            continue
+        found = True
+        flag: str | None = None
+        for follow in lines[idx + 1 : idx + 40]:
+            if re.match(r"\s*-\s+\w", follow) or (follow and not follow[0].isspace()):
+                break
+            match = re.match(
+                r"\s*include-hidden-files:\s*['\"]?(\w+)['\"]?\s*(?:#.*)?$",
+                follow,
+            )
+            if match:
+                flag = match.group(1)
+                break
+        if flag != "true":
+            seen = "omitted" if flag is None else repr(flag)
+            errors.append(
+                ".github/workflows/build.yml: actions/upload-pages-artifact "
+                f"include-hidden-files is {seen}. Set include-hidden-files: true "
+                f"or tar --exclude=.[^/]* drops {names} from the Pages artifact."
+            )
+    if not found:
+        errors.append(
+            ".github/workflows/build.yml: missing actions/upload-pages-artifact step. "
+            f"Upload _site with include-hidden-files: true or {names} never ship."
+        )
+    return errors
+
+
+def _tar_members(root: Path, *, exclude_hidden: bool) -> set[str]:
+    """List archive members the way upload-pages-artifact invokes tar."""
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / "artifact.tar"
+        cmd = [
+            "tar",
+            "--directory",
+            str(root),
+            "-cf",
+            str(archive),
+            "--exclude=.git",
+            "--exclude=.github",
+        ]
+        if exclude_hidden:
+            cmd.append("--exclude=.[^/]*")
+        cmd.append(".")
+        subprocess.run(cmd, check=True, capture_output=True)
+        listed = subprocess.run(
+            ["tar", "-tf", str(archive)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return set(listed.stdout.splitlines())
+
+
+class PagesArtifactTests(unittest.TestCase):
+    def test_upload_pages_artifact_keeps_hidden_static_paths(self) -> None:
+        hidden = sorted(
+            p.name for p in (REPO_ROOT / "static").iterdir() if p.name.startswith(".")
+        )
+        workflow = (REPO_ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+        errors = _pages_artifact_hidden_file_errors(workflow, hidden)
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_pages_tar_exclude_drops_dot_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "index.html").write_text("ok", encoding="utf-8")
+            well_known = root / ".well-known"
+            well_known.mkdir()
+            (well_known / "security.txt").write_text("contact", encoding="utf-8")
+            dropped = _tar_members(root, exclude_hidden=True)
+            kept = _tar_members(root, exclude_hidden=False)
+        self.assertTrue(any(member.endswith("index.html") for member in dropped))
+        self.assertFalse(any(".well-known" in member for member in dropped))
+        self.assertTrue(any(".well-known" in member for member in kept))
+
+
 class ToolchainPinsTests(unittest.TestCase):
     def test_mise_toml_is_single_source_of_truth_for_ci_workflows(self) -> None:
         tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8")).get("tools", {})
