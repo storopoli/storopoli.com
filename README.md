@@ -38,7 +38,7 @@ pinned Pillow dependency via inline PEP 723 metadata (or falls back to system
 > [!IMPORTANT]
 > Typst's HTML export is still unstable across versions.
 > The site is developed and CI-pinned (and pinned in [`mise.toml`](mise.toml))
-> against **Typst 0.15.0** and **Pandoc 3.14**.
+> against **Typst 0.15.0** and **Pandoc 3.15**.
 
 Then:
 
