@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="448" viewBox="0 0 620 448" role="img" aria-labelledby="title desc">
+  <title id="title">Three raffle wins in a family tree</title>
+  <desc id="desc">The first 100 tickets produce two wins, A and B. Spreading the next 100 for A produces C. The groups played for B and C both produce zero wins. Four groups of 100 are used and one group of 100 remains.</desc>
+  <style>
+    :root {
+      --paper: #fffcf0; --wash: #f2f0e5; --line: #cecdbf; --ink: #100f0f;
+      --muted: #575653; --quiet: #e6e4d9; --orange: #a5410f; --pale: #f8d8bd;
+      --blue: #20558f; --cool: #d6e5f1; --on: #fffcf0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #100f0f; --wash: #1c1b1a; --line: #464543; --ink: #e6e4d9;
+        --muted: #b7b5ac; --quiet: #282726; --orange: #f89b62; --pale: #482714;
+        --blue: #8eb9e5; --cool: #172f46; --on: #100f0f;
+      }
+    }
+    text { font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+           font-size: 21px; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
+    .strong { font-weight: 700; }
+    .quiet { fill: var(--muted); }
+    .hot { fill: var(--orange); }
+    .cold { fill: var(--blue); }
+    .edge { stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; fill: none; }
+    .win { fill: var(--cool); stroke: var(--blue); stroke-width: 2; }
+    .letter { font-size: 25px; font-weight: 700; fill: var(--blue); }
+    .none { fill: var(--paper); stroke: var(--line); stroke-width: 2; stroke-dasharray: 4 4; }
+  </style>
+  <rect width="100%" height="100%" fill="var(--wash)" rx="5"/>
+  <path class="edge" d="M310 66v23 M155 122V89h310v33 M155 173v81 M465 173v81 M155 305v81"/>
+  <rect x="174" y="18" width="272" height="50" rx="6" fill="var(--paper)" stroke="var(--line)" stroke-width="1.5"/>
+  <text class="strong" x="310" y="50">First 100 tickets</text>
+  <circle class="win" cx="155" cy="147" r="26"/>
+  <text class="letter" x="155" y="156">A</text>
+  <rect x="32" y="196" width="246" height="34" fill="var(--wash)"/>
+  <text x="155" y="220">A's 100 tickets</text>
+  <circle class="win" cx="465" cy="147" r="26"/>
+  <text class="letter" x="465" y="156">B</text>
+  <rect x="342" y="196" width="246" height="34" fill="var(--wash)"/>
+  <text x="465" y="220">B's 100 tickets</text>
+  <circle class="win" cx="155" cy="279" r="26"/>
+  <text class="letter" x="155" y="288">C</text>
+  <rect x="32" y="328" width="246" height="34" fill="var(--wash)"/>
+  <text x="155" y="352">C's 100 tickets</text>
+  <rect class="none" x="393" y="256" width="144" height="46" rx="23"/>
+  <text class="quiet" x="465" y="286">No wins</text>
+  <rect class="none" x="83" y="388" width="144" height="46" rx="23"/>
+  <text class="quiet" x="155" y="418">No wins</text>
+  <path d="M341 346h248" fill="none" stroke="var(--line)" stroke-width="2"/>
+  <text class="quiet" x="465" y="379">400 tickets used</text>
+  <text class="strong hot" x="465" y="415">100 left</text>
+</svg>

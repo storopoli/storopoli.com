@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="334" viewBox="0 0 620 334" role="img" aria-labelledby="title desc">
+  <title id="title">Taleb's two fair bets in 200 independent raffles</title>
+  <desc id="desc">The chance of zero wins is 50 percent at p close to 0.346 percent. For p close to 0.83775 percent, zero and one win together account for 50 percent.</desc>
+  <style>
+    :root {
+      --paper: #fffcf0; --wash: #f2f0e5; --line: #cecdbf; --ink: #100f0f;
+      --muted: #575653; --quiet: #e6e4d9; --orange: #a5410f; --pale: #f8d8bd;
+      --blue: #20558f; --cool: #d6e5f1; --on: #fffcf0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #100f0f; --wash: #1c1b1a; --line: #464543; --ink: #e6e4d9;
+        --muted: #b7b5ac; --quiet: #282726; --orange: #f89b62; --pale: #482714;
+        --blue: #8eb9e5; --cool: #172f46; --on: #100f0f;
+      }
+    }
+    text { font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+           font-size: 21px; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
+    .strong { font-weight: 700; }
+    .quiet { fill: var(--muted); }
+    .hot { fill: var(--orange); }
+    .cold { fill: var(--blue); }
+    .row { font-weight: 700; font-size: 23px; }
+    .pct { font-size: 23px; font-weight: 700; }
+    .frame { stroke: var(--wash); stroke-width: 3; }
+    .divider { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 4 5; }
+    .opaque { fill: var(--on); }
+  </style>
+  <rect width="100%" height="100%" fill="var(--wash)" rx="5"/>
+  <text class="row" x="310" y="40">0 wins observed · p ≈ 0.346%</text>
+  <rect class="frame" x="16" y="58" width="294" height="90" rx="8" fill="var(--cool)"/>
+  <rect class="frame" x="310" y="58" width="294" height="90" rx="8" fill="var(--pale)"/>
+  <path class="divider" d="M310 51v104"/>
+  <text class="cold" x="163" y="94">0 wins</text>
+  <text class="cold pct" x="163" y="127">50%</text>
+  <text class="hot" x="457" y="94">1 or more</text>
+  <text class="hot pct" x="457" y="127">50%</text>
+  <text class="row" x="310" y="202">1 win observed · p ≈ 0.83775%</text>
+  <rect class="frame" x="16" y="220" width="109.3075" height="90" rx="8" fill="var(--cool)"/>
+  <rect class="frame" x="125.3075" y="220" width="184.6925" height="90" rx="8" fill="var(--blue)"/>
+  <rect class="frame" x="310" y="220" width="294" height="90" rx="8" fill="var(--pale)"/>
+  <path class="divider" d="M310 213v104"/>
+  <text class="cold" x="70.654" y="256">0 wins</text>
+  <text class="cold pct" x="70.654" y="289">18.59%</text>
+  <text class="opaque" x="217.654" y="256">1 win</text>
+  <text class="opaque pct" x="217.654" y="289">31.41%</text>
+  <text class="hot" x="457" y="256">2 or more</text>
+  <text class="hot pct" x="457" y="289">50%</text>
+</svg>
