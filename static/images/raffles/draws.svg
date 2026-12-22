@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="452" viewBox="0 0 640 452" role="img" aria-labelledby="title desc">
+  <title id="title">The bet, scored twice on the same 200 draws</title>
+  <desc id="desc">Count occurrences of 07 in each half. Both strategies win for counts (0,0), (0,1) and (1,0). Buying the whole sheet also wins for (0,2 or more), an additional 9.672 percent. Both lose everywhere else.</desc>
+  <style>
+    :root {
+      --paper: #fffcf0; --wash: #f2f0e5; --line: #cecdbf; --ink: #100f0f;
+      --muted: #575653; --quiet: #e6e4d9; --orange: #a5410f; --pale: #f8d8bd;
+      --blue: #20558f; --cool: #d6e5f1; --on: #fffcf0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #100f0f; --wash: #1c1b1a; --line: #464543; --ink: #e6e4d9;
+        --muted: #b7b5ac; --quiet: #282726; --orange: #f89b62; --pale: #482714;
+        --blue: #8eb9e5; --cool: #172f46; --on: #100f0f;
+      }
+    }
+    text { font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+           font-size: 21px; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
+    .strong { font-weight: 700; }
+    .quiet { fill: var(--muted); }
+    .hot { fill: var(--orange); }
+    .cold { fill: var(--blue); }
+    .cell { stroke: var(--wash); stroke-width: 3; }
+    .pct { font-size: 22px; font-weight: 700; }
+    .axis { font-size: 23px; font-weight: 600; }
+  </style>
+  <rect width="100%" height="100%" fill="var(--wash)" rx="5"/>
+  <text class="axis" x="372" y="34">07s in the last 100</text>
+  <text class="axis" x="0" y="0" transform="translate(36 261) rotate(-90)">07s in the first 100</text>
+  <text class="quiet" x="214.41" y="70">0</text>
+  <text class="quiet" x="90" y="156.96">0</text>
+  <text class="quiet" x="396.14" y="70">1</text>
+  <text class="quiet" x="90" y="283.51">1</text>
+  <text class="quiet" x="552.73" y="70">2+</text>
+  <text class="quiet" x="90" y="392.55">2+</text>
+  <rect class="cell" x="124.000" y="87.000" width="180.820" height="125.915" rx="7" fill="var(--cool)"/>
+  <text class="cold" x="214.4" y="141">Win</text>
+  <text class="pct cold" x="214.4" y="173">13.398%</text>
+  <rect class="cell" x="304.820" y="87.000" width="182.646" height="125.915" rx="7" fill="var(--cool)"/>
+  <text class="cold" x="396.1" y="141">Win</text>
+  <text class="pct cold" x="396.1" y="173">13.533%</text>
+  <rect class="cell" x="487.466" y="87.000" width="130.534" height="125.915" rx="7" fill="var(--pale)"/>
+  <rect x="490.466" y="90.000" width="124.534" height="119.915" rx="5" fill="none" stroke="var(--orange)" stroke-width="2.5"/>
+  <text class="hot" x="552.7" y="141">New win</text>
+  <text class="pct hot" x="552.7" y="173">9.672%</text>
+  <rect class="cell" x="124.000" y="212.915" width="180.820" height="127.187" rx="7" fill="var(--cool)"/>
+  <text class="cold" x="214.4" y="267.5">Win</text>
+  <text class="pct cold" x="214.4" y="299.5">13.533%</text>
+  <rect class="cell" x="304.820" y="212.915" width="182.646" height="127.187" rx="7" fill="var(--quiet)"/>
+  <text class="quiet" x="396.1" y="267.5">Loss</text>
+  <text class="pct quiet" x="396.1" y="299.5">13.670%</text>
+  <rect class="cell" x="487.466" y="212.915" width="130.534" height="127.187" rx="7" fill="var(--quiet)"/>
+  <text class="quiet" x="552.7" y="267.5">Loss</text>
+  <text class="pct quiet" x="552.7" y="299.5">9.770%</text>
+  <rect class="cell" x="124.000" y="340.102" width="180.820" height="90.898" rx="7" fill="var(--quiet)"/>
+  <text class="quiet" x="214.4" y="376.6">Loss</text>
+  <text class="pct quiet" x="214.4" y="408.6">9.672%</text>
+  <rect class="cell" x="304.820" y="340.102" width="182.646" height="90.898" rx="7" fill="var(--quiet)"/>
+  <text class="quiet" x="396.1" y="376.6">Loss</text>
+  <text class="pct quiet" x="396.1" y="408.6">9.770%</text>
+  <rect class="cell" x="487.466" y="340.102" width="130.534" height="90.898" rx="7" fill="var(--quiet)"/>
+  <text class="quiet" x="552.7" y="376.6">Loss</text>
+  <text class="pct quiet" x="552.7" y="408.6">6.982%</text>
+</svg>
