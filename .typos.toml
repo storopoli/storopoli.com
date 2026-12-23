@@ -14,6 +14,8 @@ extend-ignore-re = [
 "Noice" = "Noice"
 "Groth" = "Groth"
 "Floripa" = "Floripa"
+# Coin tosses: tails, heads, tails
+"THT" = "THT"
 
 [type.gitignore]
 extend-glob = [".gitignore"]

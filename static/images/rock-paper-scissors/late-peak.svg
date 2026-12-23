@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="394" viewBox="0 0 640 394" role="img" aria-labelledby="title desc">
+  <title id="title">Fifteen tosses with a late peak</title>
+  <desc id="desc">The lead of heads over TTHTTHHHHTHHHTT. It is -1, -2, -1, -2, -3, -2, -1, 0, 1, 0, 1, 2, 3, 2, 1 and peaks at toss 13. Alice scores on tosses 9 and 11 to 15, for a total of 6. Bob scores on tosses 1 to 13, for a total of 13.</desc>
+  <style>
+    :root {
+      --wash: #f2f0e5; --line: #b7b5ac; --ink: #100f0f; --muted: #575653;
+      --empty: #e6e4d9; --orange: #bc5215; --blue: #205ea6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --wash: #1c1b1a; --line: #575653; --ink: #e6e4d9; --muted: #b7b5ac;
+        --empty: #343331; --orange: #da702c; --blue: #4385be;
+      }
+    }
+    text { font-family: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+           font-size: 21px; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
+    .name { text-anchor: start; }
+    .total { font-size: 23px; font-weight: 700; }
+    .quiet { fill: var(--muted); }
+    .start { text-anchor: start; }
+    .end { text-anchor: end; }
+    .zero { stroke: var(--line); stroke-width: 1.5; }
+    .path { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+    .peak { stroke: var(--orange); stroke-width: 2; stroke-dasharray: 5 5; }
+    .dot { fill: var(--orange); stroke: var(--wash); stroke-width: 2; }
+    .on { fill: var(--blue); }
+    .off { fill: var(--empty); }
+  </style>
+  <rect width="100%" height="100%" fill="var(--wash)" rx="5"/>
+  <path class="zero" d="M88 152H568"/>
+  <text class="quiet end" x="74" y="159">tied</text>
+  <path class="peak" d="M504 62V260"/>
+  <path class="path" d="M88 152L120 182L152 212L184 182L216 212L248 242L280 212L312 182L344 152L376 122L408 152L440 122L472 92L504 62L536 92L568 122"/>
+  <circle class="dot" cx="504" cy="62" r="8"/>
+  <text x="504" y="42">peak, toss 13</text>
+  <text class="quiet" x="120" y="284">T</text>
+  <text class="quiet" x="152" y="284">T</text>
+  <text class="quiet" x="184" y="284">H</text>
+  <text class="quiet" x="216" y="284">T</text>
+  <text class="quiet" x="248" y="284">T</text>
+  <text class="quiet" x="280" y="284">H</text>
+  <text class="quiet" x="312" y="284">H</text>
+  <text class="quiet" x="344" y="284">H</text>
+  <text class="quiet" x="376" y="284">H</text>
+  <text class="quiet" x="408" y="284">T</text>
+  <text class="quiet" x="440" y="284">H</text>
+  <text class="quiet" x="472" y="284">H</text>
+  <text class="quiet" x="504" y="284">H</text>
+  <text class="quiet" x="536" y="284">T</text>
+  <text class="quiet" x="568" y="284">T</text>
+  <text class="name" x="16" y="324">Alice</text>
+  <rect class="off" x="106" y="302" width="28" height="28" rx="4"/>
+  <rect class="off" x="138" y="302" width="28" height="28" rx="4"/>
+  <rect class="off" x="170" y="302" width="28" height="28" rx="4"/>
+  <rect class="off" x="202" y="302" width="28" height="28" rx="4"/>
+  <rect class="off" x="234" y="302" width="28" height="28" rx="4"/>
+  <rect class="off" x="266" y="302" width="28" height="28" rx="4"/>
+  <rect class="off" x="298" y="302" width="28" height="28" rx="4"/>
+  <rect class="off" x="330" y="302" width="28" height="28" rx="4"/>
+  <rect class="on" x="362" y="302" width="28" height="28" rx="4"/>
+  <rect class="off" x="394" y="302" width="28" height="28" rx="4"/>
+  <rect class="on" x="426" y="302" width="28" height="28" rx="4"/>
+  <rect class="on" x="458" y="302" width="28" height="28" rx="4"/>
+  <rect class="on" x="490" y="302" width="28" height="28" rx="4"/>
+  <rect class="on" x="522" y="302" width="28" height="28" rx="4"/>
+  <rect class="on" x="554" y="302" width="28" height="28" rx="4"/>
+  <text class="total" x="604" y="324">6</text>
+  <text class="name" x="16" y="364">Bob</text>
+  <rect class="on" x="106" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="138" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="170" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="202" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="234" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="266" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="298" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="330" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="362" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="394" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="426" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="458" y="342" width="28" height="28" rx="4"/>
+  <rect class="on" x="490" y="342" width="28" height="28" rx="4"/>
+  <rect class="off" x="522" y="342" width="28" height="28" rx="4"/>
+  <rect class="off" x="554" y="342" width="28" height="28" rx="4"/>
+  <text class="total" x="604" y="364">13</text>
+</svg>
